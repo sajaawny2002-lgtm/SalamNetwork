@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#070c16" />
+<meta name="color-scheme" content="dark" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" type="image/png" href="icons/icon-192.png" />
+<title>إدارة الراوترات</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<style>
+:root{--bg:#070c16;--panel:#0f172a;--line:#1e293b;--tx:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#34d399;--bad:#fb7185;--warn:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:'Cairo',system-ui,sans-serif;padding:0 16px calc(2rem + env(safe-area-inset-bottom,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;flex-wrap:wrap}
+h1{font-size:1.25rem;margin:0}
+a.back{color:var(--acc);text-decoration:none;font-size:.85rem}
+.btn{background:var(--acc);color:#04202e;border:0;border-radius:12px;padding:9px 16px;font:inherit;font-weight:700;cursor:pointer}
+.btn.sec{background:transparent;color:var(--tx);border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--bad);border:1px solid rgba(251,113,133,.4)}
+.btn.sm{padding:5px 11px;font-size:.8rem;border-radius:9px}
+.btn:disabled{opacity:.5}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.stat b{display:block;font-size:1.5rem}.stat span{color:var(--mut);font-size:.8rem}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+input,select,textarea{width:100%;background:#0b1220;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 11px;font:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:1px}
+.tools input{flex:1;min-width:180px}.tools select{width:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.card.fault{border-color:rgba(251,113,133,.5)}
+.card h3{margin:0;font-size:1rem}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:.85rem}
+.row span:first-child{color:var(--mut)}
+.ip{direction:ltr;font-family:ui-monospace,monospace;color:var(--acc);text-decoration:none}
+.badge{font-size:.72rem;padding:2px 9px;border-radius:99px;border:1px solid;white-space:nowrap}
+.badge.ok{color:var(--ok);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1)}
+.badge.fault{color:var(--bad);border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.1)}
+.acts{display:flex;gap:8px;margin-top:auto;padding-top:6px}
+.note{color:var(--mut);font-size:.8rem;white-space:pre-wrap}
+.empty,.msg{text-align:center;color:var(--mut);padding:40px 10px}
+dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line);border-radius:18px;width:min(520px,calc(100vw - 24px));padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+label{display:block;font-size:.8rem;color:var(--mut);margin:10px 0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ltr{direction:ltr;text-align:left}
+.err{color:var(--bad);font-size:.82rem;min-height:1.2em;margin-top:8px}
+.toast{position:fixed;inset-inline:0;bottom:calc(1rem + env(safe-area-inset-bottom,0px));margin:auto;width:max-content;max-width:90vw;background:#111c33;border:1px solid var(--line);padding:9px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+#login{max-width:360px;margin:12vh auto}
+.hidden{display:none!important}.off-txt{color:var(--bad)}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px;background:#64748b}.dot.on{background:var(--ok)}.dot.off{background:var(--bad)}.badge.new{color:var(--warn);border-color:rgba(251,191,36,.4)}
+@media(max-width:420px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>📡 إدارة الراوترات</h1><a class="back" href="index.html">← العودة للوحة الرئيسية</a></div>
+    <button id="addBtn" class="btn hidden">+ إضافة راوتر</button>
+  </header>
+
+  <div id="msg" class="msg">جارٍ التحميل…</div>
+
+  <form id="login" class="hidden card">
+    <h3>تسجيل الدخول</h3>
+    <label for="lEmail">البريد الإلكتروني</label><input id="lEmail" type="email" class="ltr" required autocomplete="username" />
+    <label for="lPass">كلمة المرور</label><input id="lPass" type="password" class="ltr" required autocomplete="current-password" />
+    <div id="lErr" class="err"></div>
+    <button class="btn" type="submit">دخول</button>
+  </form>
+
+  <main id="main" class="hidden">
+    <div id="ccrBox" class="card" style="margin-bottom:12px;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap">
+      <div><b id="ccrState">…</b><div id="ccrSub" class="note"></div></div>
+      <details id="ccrOut" class="note" style="max-width:100%"><summary style="cursor:pointer">سجل انقطاعات الـ CCR</summary><div id="ccrOutList" style="margin-top:6px"></div></details>
+    </div>
+    <div id="scanInfo" class="note" style="margin-bottom:8px"></div>
+    <div class="stats">
+      <div class="stat"><b id="sTotal">0</b><span>إجمالي الراوترات</span></div>
+      <div class="stat"><b id="sOk" style="color:var(--ok)">0</b><span>بدون عطل مسجّل</span></div>
+      <div class="stat"><b id="sBad" style="color:var(--bad)">0</b><span>فيها عطل</span></div>
+      <div class="stat"><b id="sOn" style="color:var(--ok)">0</b><span>متصلة (آخر فحص)</span></div>
+      <div class="stat"><b id="sOff" style="color:var(--bad)">0</b><span>منقطعة (آخر فحص)</span></div>
+      <div class="stat"><b id="sOld" style="color:var(--warn)">0</b><span>صيانتها أقدم من 6 أشهر</span></div>
+    </div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="بحث: النوع، المكان، IP، العطل…" aria-label="بحث" />
+      <select id="fStatus" aria-label="الحالة"><option value="">كل الحالات</option><option value="ok">بدون عطل مسجّل</option><option value="fault">فيها عطل</option><option value="on">متصلة</option><option value="off">منقطعة</option><option value="new">جديدة تحتاج تسمية</option></select>
+      <select id="fIface" aria-label="الإنترفيس"><option value="">كل الإنترفيسات</option></select>
+      <select id="fSort" aria-label="الترتيب"><option value="maint">الأقدم صيانة أولاً</option><option value="new">الأحدث إضافة</option><option value="loc">حسب المكان</option></select>
+    </div>
+    <div id="list" class="grid"></div>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <form id="form" method="dialog">
+    <h3 id="dTitle" style="margin:0">راوتر</h3>
+    <div class="two">
+      <div><label for="fModel">نوع الراوتر *</label><input id="fModel" required maxlength="80" placeholder="مثال: TP-Link Archer C6" /></div>
+      <div><label for="fIp">عنوان IP</label><input id="fIp" class="ltr" maxlength="100" placeholder="192.168.1.10" inputmode="decimal" /></div>
+    </div>
+    <label for="fIface2">الإنترفيس على المايكروتك (اختياري)</label>
+    <input id="fIface2" list="ifaceList" class="ltr" maxlength="40" placeholder="مثال: ether3 — اتركه فارغاً ليبحث تلقائياً" />
+    <datalist id="ifaceList"><option value="-">ping عادي (جهاز في شبكة أخرى عبر التوجيه)</option></datalist>
+    <label for="fLoc">المكان / العنوان *</label><input id="fLoc" required maxlength="160" placeholder="مثال: شارع المدارس – بيت أبو أحمد" />
+    <div class="two">
+      <div><label for="fStat">الحالة</label><select id="fStat"><option value="ok">بدون عطل</option><option value="fault">فيه عطل</option></select></div>
+      <div><label for="fDate">آخر صيانة</label><input id="fDate" type="date" /></div>
+    </div>
+    <label for="fFault">نوع العطل</label>
+    <input id="fFault" list="faults" maxlength="120" placeholder="اختر أو اكتب" />
+    <datalist id="faults"><option value="لا يوجد"><option value="انقطاع الكهرباء / الأدابتر"><option value="لا يوجد إنترنت"><option value="ضعف الإشارة"><option value="خلل في الكيبل"><option value="تهنيج / يحتاج إعادة تشغيل"><option value="تحديث فيرموير"><option value="تلف في الجهاز"><option value="تغيير الباسورد / الإعدادات"></datalist>
+    <label for="fNotes">ملاحظات</label><textarea id="fNotes" rows="3" maxlength="1000"></textarea>
+    <div id="dErr" class="err"></div>
+    <div class="acts" style="justify-content:flex-end">
+      <button type="button" class="btn sec" id="cancelBtn">إلغاء</button>
+      <button type="submit" class="btn" id="saveBtn">حفظ</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status"></div>
+<script src="nav.js"></script>
+<script src="routers.js"></script>
+</body>
+</html>

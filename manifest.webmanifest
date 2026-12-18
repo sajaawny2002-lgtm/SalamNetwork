@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "نظام إدارة الشبكة والمبيعات",
+  "short_name": "إدارة الشبكة",
+  "description": "لوحة تحكم لإدارة مبيعات الشبكة والمخزون والذمم",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#070c16",
+  "theme_color": "#070c16",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

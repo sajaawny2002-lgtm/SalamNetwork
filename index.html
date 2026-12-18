@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="لوحة تحكم لإدارة مبيعات الشبكة والمخزون والذمم" />
+  <meta name="theme-color" content="#070c16" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>نظام إدارة الشبكة والمبيعات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+</head>
+<body class="auth-pending">
+  <div id="appShell" class="app-shell">
+    <!-- خلفية شفافة للموبايل والتابلت عند فتح الشريط الجانبي -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="setSidebarOpen(false)"></div>
+
+    <!-- الشريط الجانبي -->
+    <aside id="appSidebar" class="app-sidebar" aria-label="القائمة الجانبية">
+      <div class="sidebar-inner">
+        <div class="space-y-4">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-base font-bold text-white">إدارة الشبكة</span>
+              <span id="dbSyncBadge" class="text-xs bg-sky-500/15 text-sky-300 border border-sky-500/30 px-2 py-0.5 rounded-full whitespace-nowrap">محلي</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">لوحة تحكم المبيعات والمخزون</p>
+          </div>
+
+          <nav class="space-y-2" aria-label="أقسام النظام">
+            <button type="button" class="nav-item active" data-owner-only data-section="overview" data-title="نظرة عامة ومقارنة الأشهر" onclick="switchSection('overview')">📊 نظرة عامة ومقارنة الأشهر</button>
+            <button type="button" class="nav-item" data-section="operations" data-title="العمليات (بيع / شراء / مصروف)" onclick="switchSection('operations')">➕ العمليات (بيع / شراء / مصروف)</button>
+            <button type="button" class="nav-item" data-owner-only data-section="inventory" data-title="المخزون والاشتراكات" onclick="switchSection('inventory')">📦 المخزون والاشتراكات</button>
+            <button type="button" class="nav-item" data-owner-only data-section="catalog" data-title="الباقات والموزعون" onclick="switchSection('catalog')">🏷️ الباقات والموزعون</button>
+            <button type="button" class="nav-item" data-owner-only data-section="logs" data-title="السجلات والنسخ الاحتياطي" onclick="switchSection('logs')">🧾 السجلات والنسخ الاحتياطي</button>
+            <button type="button" class="nav-item" data-owner-only data-section="users" data-title="المستخدمون والصلاحيات" onclick="switchSection('users')">👥 المستخدمون والصلاحيات</button>
+            <a class="nav-item" data-perm="alerts" href="alerts.html" style="display:block;text-decoration:none">🔔 التنبيهات <span id="alertBadge" class="badge badge-warn hidden"></span></a>
+            <a class="nav-item" data-perm="routers" href="routers.html" style="display:block;text-decoration:none">📡 الراوترات</a>
+            <a class="nav-item" data-perm="hotspot" href="hotspot.html" style="display:block;text-decoration:none">📶 مستخدمو الهوتسبوت</a>
+            <a class="nav-item" data-perm="pppoe" href="pppoe.html" style="display:block;text-decoration:none">🌐 اشتراكات PPPoE</a>
+            <a class="nav-item" data-perm="tasks" href="tasks.html" style="display:block;text-decoration:none">✅ المهام</a>
+          </nav>
+
+          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 space-y-2.5" data-owner-only>
+            <div class="text-xs font-bold text-slate-300">حالة النظام السريعة</div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-slate-400">بطاقات متاحة للبيع:</span>
+              <span id="sidebarAvailableStock" class="font-mono font-bold text-emerald-400">0 وحدة</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-slate-400">ديون المشتركين:</span>
+              <span id="sidebarSubscriberDebts" class="font-mono font-bold text-rose-400">0.00 ₪</span>
+            </div>
+            <div id="activeReportBadge" class="text-xs text-sky-300 bg-sky-500/15 border border-sky-500/30 rounded-lg p-2 text-center">
+              يعرض حالياً: جميع السجلات المسجلة
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2 bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5" data-owner-only>
+          <label for="filterMode" class="block text-xs font-bold text-slate-300">نطاق الفترة الزمنية</label>
+          <select id="filterMode" onchange="handleFilterModeChange()" class="w-full rounded-xl px-3 py-2 text-xs">
+            <option value="all">كل الأوقات (الإجمالي العام)</option>
+            <option value="day">حسب يوم محدد</option>
+            <option value="month">حسب شهر محدد</option>
+          </select>
+
+          <div id="dayFilterWrapper" class="hidden">
+            <input type="date" id="filterDayInput" onchange="renderAll()" class="w-full rounded-xl px-3 py-1.5 text-xs font-mono" />
+          </div>
+          <div id="monthFilterWrapper" class="hidden">
+            <input type="month" id="filterMonthInput" onchange="renderAll()" class="w-full rounded-xl px-3 py-1.5 text-xs font-mono" />
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- منطقة العمل الرئيسية -->
+    <div class="app-workspace">
+      <header class="topbar">
+        <div class="topbar-leading">
+          <button
+            type="button"
+            id="toggleSidebarBtn"
+            class="sidebar-toggle-btn"
+            aria-label="إظهار أو إخفاء الشريط الجانبي"
+            aria-expanded="true"
+            title="إظهار أو إخفاء الشريط الجانبي"
+            onclick="toggleSidebar()"
+          >
+            ☰
+          </button>
+          <div class="topbar-titles">
+            <h1 id="currentSectionTitle" class="text-base font-bold text-white">نظرة عامة ومقارنة الأشهر</h1>
+            <p class="text-xs text-slate-400">متابعة المبيعات، التدفق النقدي، والمخزون المشتَرى</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" onclick="syncFromSupabase(true)" class="btn-secondary px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap">
+            🔄 مزامنة
+          </button>
+          <button type="button" id="logoutBtn" class="btn-secondary hidden px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap">
+            🚪 خروج
+          </button>
+          <button type="button" onclick="switchSection('operations')" class="bg-sky-600 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap">
+            + عملية جديدة
+          </button>
+        </div>
+      </header>
+
+      <main class="app-main space-y-6">
+        <!-- القسم 1: نظرة عامة -->
+        <div id="noOpsNote" class="panel-card p-5 hidden text-sm text-slate-300">لا تملك صلاحية على تسجيل العمليات. استخدم الصفحات المتاحة لك من القائمة الجانبية.</div>
+        <section id="section-overview" data-owner-only class="page-section space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="kpi-card">
+              <div class="text-xs text-slate-400">1. إجمالي المبيعات (بسعر الجمهور)</div>
+              <div id="grossSalesKpi" class="kpi-value text-xl font-bold text-white">0.00 ₪</div>
+              <div id="grossSalesBreakdown" class="text-xs text-slate-400">مباشر/إلكتروني: 0.00 ₪ | موزعين: 0.00 ₪</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-emerald-300">2. المبالغ المحصّلة فعلياً</div>
+              <div id="totalRevenue" class="kpi-value text-xl font-bold text-emerald-400">0.00 ₪</div>
+              <div id="revenueSplit" class="text-xs text-slate-400">مباشر/إلكتروني: 0.00 ₪ | موزعين: 0.00 ₪</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-rose-300">3. ديون المشتركين (غير مسدد)</div>
+              <div id="subscriberDebtsKpi" class="kpi-value text-xl font-bold text-rose-400">0.00 ₪</div>
+              <div id="subscriberDebtsCount" class="text-xs text-slate-400">0 اشتراك / عملية ذمة</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-amber-300">4. مستحقات على الموزعين (ذمة)</div>
+              <div id="distributorDebtsKpi" class="kpi-value text-xl font-bold text-amber-400">0.00 ₪</div>
+              <div id="distributorDebtsCount" class="text-xs text-slate-400">0 حزمة موزع غير مسددة</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-rose-300">5. تكلفة المبيعات وحصة الشركة (<span id="companyRateLabel">40</span>%)</div>
+              <div id="accruedCompanyCostKpi" class="kpi-value text-xl font-bold text-rose-400">0.00 ₪</div>
+              <div class="text-xs text-slate-400">تكلفة مستحقة على الوحدات المباعة</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-sky-300">6. رسوم المحفظة الإلكترونية</div>
+              <div id="walletFeesKpi" class="kpi-value text-xl font-bold text-sky-400">0.00 ₪</div>
+              <div class="text-xs text-slate-400">خصم قنوات الدفع الإلكتروني</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-amber-300">7. عمولات الموزعين</div>
+              <div id="distributorCommissionsKpi" class="kpi-value text-xl font-bold text-amber-400">0.00 ₪</div>
+              <div class="text-xs text-slate-400">حصة نقاط البيع من الحزم</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-rose-300">8. المصاريف والمشتريات المدفوعة</div>
+              <div id="paidExpensesKpi" class="kpi-value text-xl font-bold text-rose-400">0.00 ₪</div>
+              <div id="paidExpensesBreakdown" class="text-xs text-slate-400">تشغيل: 0.00 ₪ | شراء: 0.00 ₪</div>
+            </div>
+
+            <div class="kpi-card bg-gradient-to-br">
+              <div class="text-xs text-emerald-300 font-bold">9. صافي الربح المحاسبي</div>
+              <div id="netProfit" class="kpi-value text-xl font-bold text-emerald-400">0.00 ₪</div>
+              <div id="profitMargin" class="text-xs text-slate-300">هامش الربح: 0.0%</div>
+            </div>
+
+            <div class="kpi-card">
+              <div class="text-xs text-sky-300 font-bold">10. صافي التدفق النقدي (الصندوق)</div>
+              <div id="netCashFlowKpi" class="kpi-value text-xl font-bold text-sky-400">0.00 ₪</div>
+              <div class="text-xs text-slate-400">المحصّل فعلياً ناقص المدفوع نقداً</div>
+            </div>
+          </div>
+
+          <div class="panel-card p-4 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-bold text-slate-200">نسبة التحصيل الفعلي حسب القناة (مسدد فقط):</span>
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="text-sky-300 font-semibold">إلكتروني/مباشر: <span id="walletPct" class="font-mono">0.0%</span> (<span id="walletChannelSub" class="font-mono">0.00 ₪</span>)</span>
+                <span class="text-emerald-300 font-semibold">الموزعين: <span id="distPct" class="font-mono">0.0%</span> (<span id="distChannelSub" class="font-mono">0.00 ₪</span>)</span>
+              </div>
+            </div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden flex">
+              <div id="walletBar" class="bg-sky-400 h-full" style="width: 0%"></div>
+              <div id="distBar" class="bg-emerald-400 h-full" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="panel-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-bold text-white">مقارنة الأشهر</h2>
+              <span class="text-xs text-slate-400">آخر 6 أشهر مسجّلة (لا تتأثر بفلتر الفترة)</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>الشهر</th>
+                    <th>إجمالي المبيعات</th>
+                    <th>المحصّل</th>
+                    <th>التكلفة والعمولات والرسوم</th>
+                    <th>المصاريف التشغيلية</th>
+                    <th>صافي الربح</th>
+                    <th>التغيّر عن الشهر السابق</th>
+                  </tr>
+                </thead>
+                <tbody id="monthlyCompareBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- القسم 2: العمليات -->
+        <section id="section-operations" class="page-section hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-sky-400">تسجيل عملية بيع / اشتراك</h2>
+
+            <div id="noStockAlertBox" class="hidden bg-rose-500/15 border border-rose-500/35 text-rose-200 rounded-xl p-3 text-xs space-y-2">
+              <div id="noStockAlertText" class="font-bold">لا توجد بطاقات مشتراة متاحة لهذه الباقة حالياً. لا يمكن إضافة عملية بيع قبل الشراء من الشركة.</div>
+            </div>
+
+            <form id="saleForm" class="space-y-3">
+              <div>
+                <label for="saleDateInput" class="block text-xs text-slate-300 mb-1">تاريخ العملية</label>
+                <input type="date" id="saleDateInput" required class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+
+              <div>
+                <label for="serviceType" class="block text-xs text-slate-300 mb-1">نوع الخدمة</label>
+                <select id="serviceType" onchange="populatePackageDropdown()" class="w-full rounded-xl px-3 py-2 text-xs">
+                  <option value="hotspot">هوتسبوت وبطاقات شهرية</option>
+                  <option value="broadband">برودباند منزلي</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="salePackageSelect" class="block text-xs text-slate-300 mb-1">الباقة / الفئة</label>
+                <select id="salePackageSelect" onchange="onSalePackageSelectChange()" class="w-full rounded-xl px-3 py-2 text-xs"></select>
+                <div id="saleStockStatusHint" class="text-xs mt-1 font-semibold text-emerald-400">المتاح من البطاقات المشتراة: 0 وحدة</div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label for="saleQty" class="block text-xs text-slate-300 mb-1">الكمية</label>
+                  <input type="number" id="saleQty" min="1" value="1" oninput="calculateSaleTotal(); refreshSaleStockAvailabilityUI();" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+                </div>
+                <div>
+                  <label for="saleChannel" class="block text-xs text-slate-300 mb-1">قناة البيع</label>
+                  <select id="saleChannel" onchange="toggleDistributorSelect()" class="w-full rounded-xl px-3 py-2 text-xs">
+                    <option value="wallet">إلكتروني / مباشر</option>
+                    <option value="distributor">موزع / نقطة بيع</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="distributorSelectDiv" class="hidden space-y-2 bg-slate-950/75 border border-slate-800 rounded-xl p-3">
+                <label for="saleDistributor" class="block text-xs text-amber-300">الموزع</label>
+                <select id="saleDistributor" onchange="onDistributorChange()" class="w-full rounded-xl px-3 py-2 text-xs"></select>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label for="bundleDistProfit" class="block text-xs text-slate-400 mb-1">عمولة الموزع (₪)</label>
+                    <input type="number" step="0.01" min="0" id="bundleDistProfit" oninput="onDistributorProfitChange()" class="w-full rounded-xl px-2.5 py-1.5 text-xs font-mono" />
+                  </div>
+                  <div>
+                    <label for="bundlePaidByDist" class="block text-xs text-slate-400 mb-1">المستحق عليك (₪)</label>
+                    <input type="number" step="0.01" min="0" id="bundlePaidByDist" oninput="onDistributorPaidChange()" class="w-full rounded-xl px-2.5 py-1.5 text-xs font-mono" />
+                  </div>
+                </div>
+                <div>
+                  <label for="bundlePaidStatus" class="block text-xs text-slate-400 mb-1">حالة التسديد</label>
+                  <select id="bundlePaidStatus" onchange="updateNetProfitPreview()" class="w-full rounded-xl px-2.5 py-1.5 text-xs">
+                    <option value="paid">مسدد</option>
+                    <option value="unpaid">ذمة (غير مسدد)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="subscriberFieldsBox" class="hidden space-y-2 bg-slate-950/75 border border-slate-800 rounded-xl p-3">
+                <input type="text" id="subscriberNameInput" maxlength="80" autocomplete="off" aria-label="اسم المشترك" placeholder="اسم المشترك (مطلوب عند الذمة)" class="w-full rounded-xl px-3 py-1.5 text-xs" />
+                <input type="text" id="subscriberPhoneInput" inputmode="tel" maxlength="20" autocomplete="off" aria-label="رقم الجوال" placeholder="رقم الجوال (اختياري)" class="w-full rounded-xl px-3 py-1.5 text-xs font-mono" />
+                <select id="subscriberPaidStatus" aria-label="حالة التسديد" onchange="updateNetProfitPreview()" class="w-full rounded-xl px-2.5 py-1.5 text-xs">
+                  <option value="paid">مسدد</option>
+                  <option value="unpaid">ذمة (غير مسدد)</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="saleAmount" class="block text-xs text-slate-300 mb-1">قيمة العملية (₪)</label>
+                <input type="number" step="0.01" min="0" id="saleAmount" required oninput="updateNetProfitPreview()" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+
+              <div id="saleNetProfitPreview" data-owner-only class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-300"></div>
+
+              <button id="submitSaleBtn" type="submit" class="w-full bg-sky-600 py-2.5 rounded-xl text-xs font-bold">
+                حفظ عملية البيع
+              </button>
+            </form>
+          </div>
+
+          <div class="panel-card p-5 space-y-3" data-owner-only>
+            <h2 class="text-base font-bold text-emerald-400">شراء بطاقات / وحدات من الشركة</h2>
+            <form id="purchaseForm" class="space-y-3">
+              <div>
+                <label for="purchaseDateInput" class="block text-xs text-slate-300 mb-1">تاريخ الشراء</label>
+                <input type="date" id="purchaseDateInput" required class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <div>
+                <label for="purchaseServiceType" class="block text-xs text-slate-300 mb-1">نوع الخدمة</label>
+                <select id="purchaseServiceType" onchange="populatePurchasePackageDropdown()" class="w-full rounded-xl px-3 py-2 text-xs">
+                  <option value="hotspot">هوتسبوت وبطاقات شهرية</option>
+                  <option value="broadband">برودباند منزلي</option>
+                </select>
+              </div>
+              <div>
+                <label for="purchasePackageSelect" class="block text-xs text-slate-300 mb-1">الباقة</label>
+                <select id="purchasePackageSelect" onchange="calculatePurchaseTotal()" class="w-full rounded-xl px-3 py-2 text-xs"></select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label for="purchaseQty" class="block text-xs text-slate-300 mb-1">الكمية المشتراة</label>
+                  <input type="number" id="purchaseQty" min="1" value="100" oninput="calculatePurchaseTotal()" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+                </div>
+                <div>
+                  <label for="purchaseRate" class="block text-xs text-slate-300 mb-1">نسبة الشركة (%)</label>
+                  <input type="number" step="0.1" min="0" max="100" id="purchaseRate" value="40" oninput="calculatePurchaseTotal()" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+                </div>
+              </div>
+              <div>
+                <label for="purchaseAmount" class="block text-xs text-slate-300 mb-1">المبلغ المدفوع للشركة (₪)</label>
+                <input type="number" step="0.01" min="0" id="purchaseAmount" required class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <button type="submit" class="w-full bg-emerald-600 py-2.5 rounded-xl text-xs font-bold">
+                إضافة للمخزون وتسجيل الشراء
+              </button>
+            </form>
+          </div>
+
+          <div class="panel-card p-5 space-y-3" data-owner-only>
+            <h2 class="text-base font-bold text-rose-400">تسجيل مصروف تشغيلي</h2>
+            <form id="expenseForm" class="space-y-3">
+              <div>
+                <label for="expenseDateInput" class="block text-xs text-slate-300 mb-1">تاريخ المصروف</label>
+                <input type="date" id="expenseDateInput" required class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <div>
+                <label for="expenseCategory" class="block text-xs text-slate-300 mb-1">البند</label>
+                <input type="text" id="expenseCategory" required placeholder="مثال: كهرباء، صيانة، اشتراك خط" class="w-full rounded-xl px-3 py-2 text-xs" />
+              </div>
+              <div>
+                <label for="expenseNote" class="block text-xs text-slate-300 mb-1">ملاحظة</label>
+                <input type="text" id="expenseNote" placeholder="تفاصيل إضافية" class="w-full rounded-xl px-3 py-2 text-xs" />
+              </div>
+              <div>
+                <label for="expenseAmount" class="block text-xs text-slate-300 mb-1">المبلغ (₪)</label>
+                <input type="number" step="0.01" min="0" id="expenseAmount" required class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <button type="submit" class="w-full bg-rose-950/60 text-rose-200 border border-rose-800/60 py-2.5 rounded-xl text-xs font-bold">
+                حفظ المصروف
+              </button>
+            </form>
+          </div>
+        
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-amber-400">إضافة موزع / نقطة بيع</h2>
+            <form id="quickDistForm" class="space-y-2.5">
+              <input type="text" id="quickDistName" required maxlength="80" aria-label="اسم الموزع" placeholder="اسم الموزع أو النقطة" class="w-full rounded-xl px-3 py-2 text-xs" />
+              <input type="number" step="0.1" min="0" max="100" id="quickDistCommission" value="10" required aria-label="نسبة العمولة" placeholder="نسبة العمولة (%)" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              <button type="submit" class="bg-amber-400 text-slate-950 w-full py-2 rounded-xl text-xs font-bold">إضافة الموزع</button>
+            </form>
+          </div>
+          <div id="recentPanel" class="panel-card p-5 space-y-3 hidden">
+            <h2 class="text-base font-bold text-white">آخر عملياتك على هذا الجهاز</h2>
+            <ul id="recentEntriesList" class="space-y-2 text-xs"></ul>
+          </div>
+        </section>
+
+        <!-- القسم 3: المخزون والاشتراكات -->
+        <section id="section-inventory" data-owner-only class="page-section hidden space-y-5">
+          <div class="panel-card p-5">
+            <h2 class="text-base font-bold text-white mb-3">حالة المخزون المشتَرى حسب الباقة</h2>
+            <div id="stockOverviewGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+          </div>
+
+          <div class="panel-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-bold text-white">الذمم المفتوحة (كل الفترات)</h2>
+              <span id="openDebtsTotal" class="kpi-value font-mono text-xs font-bold text-rose-300">0.00 ₪</span>
+            </div>
+            <ul id="openDebtsList" class="space-y-2 text-xs"></ul>
+          </div>
+        </section>
+
+        <!-- القسم 4: الباقات والموزعون -->
+        <section id="section-catalog" data-owner-only class="page-section hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-sky-400">إضافة باقة جديدة</h2>
+            <form id="packageForm" class="space-y-2.5">
+              <select id="newPkgType" class="w-full rounded-xl px-3 py-2 text-xs">
+                <option value="hotspot">هوتسبوت / بطاقات شهرية</option>
+                <option value="broadband">برودباند منزلي</option>
+              </select>
+              <input type="text" id="newPkgName" required placeholder="اسم الباقة" class="w-full rounded-xl px-3 py-2 text-xs" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input type="number" step="0.01" min="0" id="newPkgPrice" required placeholder="سعر البيع للجمهور (₪)" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+                <input type="number" step="0.01" min="0" id="newPkgBasePrice" required placeholder="السعر الأساسي (₪)" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <button type="submit" class="w-full bg-sky-600 py-2 rounded-xl text-xs font-bold">إضافة الباقة</button>
+            </form>
+          </div>
+
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-amber-400">إضافة موزع / نقطة بيع</h2>
+            <form id="distForm" class="space-y-2.5">
+              <input type="text" id="distName" required placeholder="اسم الموزع أو النقطة" class="w-full rounded-xl px-3 py-2 text-xs" />
+              <input type="number" step="0.1" min="0" max="100" id="distCommission" value="10" required placeholder="نسبة العمولة (%)" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              <button type="submit" class="w-full bg-amber-400 text-slate-950 py-2 rounded-xl text-xs font-bold">إضافة الموزع</button>
+            </form>
+          </div>
+        
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-white">إعدادات المحاسبة</h2>
+            <form id="settingsForm" class="space-y-2.5">
+              <div>
+                <label for="settingsCompanyRate" class="block text-xs text-slate-300 mb-1">نسبة الشركة من السعر الأساسي (%)</label>
+                <input type="number" step="0.1" min="0" max="100" id="settingsCompanyRate" required class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <div>
+                <label for="settingsWalletFee" class="block text-xs text-slate-300 mb-1">رسوم المحفظة الإلكترونية (% من المحصّل إلكترونياً/مباشراً)</label>
+                <input type="number" step="0.01" min="0" max="100" id="settingsWalletFee" required class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <p class="text-xs text-slate-500">نسبة الشركة تُطبَّق على العمليات الجديدة فقط، وتبقى تكلفة العمليات السابقة كما سُجّلت. رسوم المحفظة تُحسب عند عرض التقارير.</p>
+              <button type="submit" class="btn-secondary w-full py-2 rounded-xl text-xs font-bold">حفظ الإعدادات</button>
+            </form>
+          </div>
+
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-white">الباقات الحالية</h2>
+            <ul id="packagesList" class="space-y-2 text-xs"></ul>
+          </div>
+
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-white">الموزعون الحاليون</h2>
+            <ul id="distributorsList" class="space-y-2 text-xs"></ul>
+          </div>
+        </section>
+
+        <!-- القسم 5: السجلات والنسخ الاحتياطي -->
+        <section id="section-logs" data-owner-only class="page-section hidden space-y-5">
+          <div class="panel-card p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold text-white">إدارة البيانات والنسخ الاحتياطي</h2>
+                <p class="text-xs text-slate-400 mt-0.5">تصدير ملف JSON، استيراد نسخة محفوظة بأمان، أو تصفير البيانات</p>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="exportBackupJSON()" class="bg-sky-600 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                  ⬇️ تصدير نسخة (JSON)
+                </button>
+
+                <label for="importBackupFileInput" class="btn-label btn-secondary px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                  ⬆️ استيراد نسخة (JSON)
+                </label>
+                <input type="file" id="importBackupFileInput" accept=".json,application/json" class="hidden" onchange="handleBackupFileImport(event)" />
+
+                <button type="button" id="restoreSafetyBtn" onclick="restoreSafetySnapshot()" class="btn-warning hidden px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                  ↩️ استعادة نسخة الأمان
+                </button>
+
+                <button type="button" onclick="resetAllData()" class="btn-danger px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap">
+                  🗑️ تصفير البيانات
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card p-5">
+            <h2 class="text-base font-bold text-white mb-3">سجل عمليات البيع والمشتريات والمصاريف</h2>
+            <ul id="combinedLogsList" class="space-y-2 text-xs"></ul>
+          </div>
+        </section>
+      
+        <!-- القسم 6: المستخدمون (للمدير فقط) -->
+        <section id="section-users" data-owner-only class="page-section hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel-card p-5 space-y-3">
+            <h2 class="text-base font-bold text-sky-400">إضافة مستخدم جديد</h2>
+            <form id="addUserForm" class="space-y-2.5">
+              <div>
+                <label for="newUserEmail" class="block text-xs text-slate-300 mb-1">البريد الإلكتروني</label>
+                <input type="email" id="newUserEmail" required autocomplete="off" dir="ltr" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+              </div>
+              <div>
+                <label for="newUserPassword" class="block text-xs text-slate-300 mb-1">كلمة المرور (8 أحرف على الأقل)</label>
+                <div class="flex gap-2">
+                  <input type="text" id="newUserPassword" required minlength="8" autocomplete="off" dir="ltr" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+                  <button type="button" id="generatePasswordBtn" class="btn-secondary px-3 rounded-xl text-xs font-bold whitespace-nowrap">توليد</button>
+                </div>
+              </div>
+              <div>
+                <label for="newUserRole" class="block text-xs text-slate-300 mb-1">الصلاحية</label>
+                <select id="newUserRole" class="w-full rounded-xl px-3 py-2 text-xs">
+                  <option value="employee">موظف: صلاحيات تحددها أنت بالأسفل</option>
+                  <option value="owner">مدير: صلاحيات كاملة</option>
+                </select>
+              </div>
+              <div id="newUserPermsBox" class="rounded-xl border border-slate-700 p-3">
+                <div class="text-xs font-bold text-slate-300">صلاحيات الموظف على كل صفحة</div>
+                <div id="newUserPerms"></div>
+                <p class="text-xs text-slate-500 mt-2">الأقسام المالية (النظرة العامة والمخزون والباقات والسجلات والمستخدمون) للمدير فقط.</p>
+              </div>
+              <button id="addUserBtn" type="submit" class="bg-sky-600 w-full py-2.5 rounded-xl text-xs font-bold">إنشاء المستخدم</button>
+              <p class="text-xs text-slate-500">سلّم المستخدم بريده وكلمة مروره بشكل آمن. كلمة المرور لا تظهر لك بعد الإنشاء، لكن تستطيع تعيين كلمة جديدة له لاحقاً.</p>
+            </form>
+          </div>
+
+          <div class="panel-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-bold text-white">المستخدمون الحاليون</h2>
+              <button type="button" id="refreshUsersBtn" class="btn-sm">🔄 تحديث</button>
+            </div>
+            <ul id="usersList" class="space-y-2 text-xs"></ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="authScreen" class="auth-screen" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form id="loginForm" class="auth-card space-y-4">
+      <div class="text-center space-y-1">
+        <div class="text-xl" aria-hidden="true">🔐</div>
+        <h1 id="authTitle" class="text-xl font-bold text-white">تسجيل الدخول</h1>
+        <p class="text-xs text-slate-400">نظام إدارة الشبكة والمبيعات</p>
+      </div>
+      <div>
+        <label for="loginEmail" class="block text-xs text-slate-300 mb-1">البريد الإلكتروني</label>
+        <input type="email" id="loginEmail" required autocomplete="username" dir="ltr" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+      </div>
+      <div>
+        <label for="loginPassword" class="block text-xs text-slate-300 mb-1">كلمة المرور</label>
+        <input type="password" id="loginPassword" required autocomplete="current-password" dir="ltr" class="w-full rounded-xl px-3 py-2 text-xs font-mono" />
+      </div>
+      <div id="loginError" class="hidden bg-rose-500/15 border border-rose-500/35 text-rose-200 rounded-xl p-2.5 text-xs" role="alert"></div>
+      <button id="loginBtn" type="submit" class="bg-sky-600 w-full py-2.5 rounded-xl text-xs font-bold">دخول</button>
+    </form>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<dialog id="permsDlg" class="panel-card p-5" style="max-width:420px;width:calc(100vw - 24px);color:inherit">
+  <form id="permsForm" method="dialog">
+    <h2 class="font-bold text-sm">صلاحيات الموظف</h2>
+    <div id="permsUser" class="text-xs text-slate-400 font-mono" dir="ltr"></div>
+    <div id="permsGrid"></div>
+    <div class="flex gap-2 justify-end mt-4">
+      <button type="button" id="permsCancel" class="btn-secondary px-4 py-2 rounded-xl text-xs">إلغاء</button>
+      <button type="submit" id="permsSave" class="bg-sky-600 px-4 py-2 rounded-xl text-xs font-bold">حفظ</button>
+    </div>
+  </form>
+</dialog>
+  <script src="app.js"></script>
+</body>
+</html>
