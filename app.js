@@ -28,7 +28,7 @@ const PAGE_SIZE = 1000; // حد Supabase الافتراضي للصفوف في ا
 const MAX_LOG_ROWS = 300;
 const TABLE_NAMES = ['packages', 'distributors', 'sales', 'purchases', 'expenses'];
 
-const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const db = window.makeDb ? window.makeDb(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 /* ════════════════════════════════════════════════════════════
    أدوات مساعدة

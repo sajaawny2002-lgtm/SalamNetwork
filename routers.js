@@ -2,7 +2,7 @@
 const SUPABASE_URL = 'https://tyxtqffbkkrpxrwnxdtw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_IxoQjEBELdRVYjtrETHX0Q_zOtKZ8B9';
 const $ = (id) => document.getElementById(id);
-const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const db = window.makeDb ? window.makeDb(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 let rows = [];
 let scanState = null;
 let outages = [];
@@ -35,7 +35,7 @@ const ipHref = (ip) => (/^[\w.\-:]+$/.test(ip) ? 'http://' + ip : null);
 
 async function start() {
   if (!db) return show('msg', 'تعذر تحميل مكتبة Supabase، تحقق من الاتصال بالإنترنت.');
-  const { data } = await db.auth.getSession();
+  const data = { session: await window.ensureSession(db) };
   if (!data.session) return show('login');
   let { data: role, error } = await db.from('user_roles').select('role, perms').eq('user_id', data.session.user.id).maybeSingle();
   if (error && /perms/.test(error.message)) ({ data: role, error } = await db.from('user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle()); // قبل permissions.sql

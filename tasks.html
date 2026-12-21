@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#070c16" />
 <meta name="color-scheme" content="dark" />
 <link rel="manifest" href="manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
 <link rel="icon" type="image/png" href="icons/icon-192.png" />
 <title>المهام</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -114,6 +119,7 @@ label{display:block;font-size:.8rem;color:var(--mut);margin:10px 0 4px}
   </form>
 </dialog>
 <div id="toast" class="toast" role="status"></div>
+<script src="auth-guard.js"></script>
 <script src="nav.js"></script>
 <script src="tasks.js"></script>
 </body>
