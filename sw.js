@@ -4,7 +4,7 @@
 // طلبات Supabase (البيانات وتسجيل الدخول) لا تُخزَّن أبداً وتمر دائماً عبر الشبكة.
 // عند تعديل ملفات التطبيق: غيّر VERSION هنا، وغيّر ?v= بنفس الرقم في كل صفحات HTML.
 // الرقم في الرابط يمنع خلط صفحة جديدة مع ملفات قديمة محفوظة في المتصفح.
-const VERSION = 'v16';
+const VERSION = 'v17';
 const CACHE = `network-dashboard-${VERSION}`;
 const Q = '?v=' + VERSION.slice(1);
 const CORE = [
@@ -23,6 +23,8 @@ const CORE = [
   'refresh.js' + Q,
   'alerts.html',
   'alerts.js' + Q,
+  'health.html',
+  'health.js' + Q,
   'hotspot.html',
   'hotspot.js' + Q,
   'pppoe.html',

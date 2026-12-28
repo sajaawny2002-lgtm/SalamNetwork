@@ -123,3 +123,6 @@ label{display:block;font-size:.86rem;font-weight:500;color:var(--tx2);margin:12p
 .toast.on{opacity:1}
 .duo{display:inline-block;direction:ltr;white-space:pre;line-height:1.5}
 .item .main>div{min-width:0}
+.port{gap:7px}.port .row span:last-child{font-variant-numeric:tabular-nums}.port.off{background:var(--sunken);box-shadow:none}
+.good{display:flex;align-items:center;gap:10px;background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:12px 16px;font-weight:600;margin-bottom:12px}
+.stat b.bad{color:var(--bad)}.stat b.warn{color:var(--warn)}.stat b.ok{color:var(--ok)}

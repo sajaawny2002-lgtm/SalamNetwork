@@ -18,6 +18,21 @@
     return 'قبل ' + unit(Math.floor(h / 24), 'يوم', 'يومين', 'أيام', 'يوماً');
   };
 
+  // المشاكل المؤكدة حالياً من آخر قراءة للـ CCR (net_state). المزوّد المعطل يظهر دائماً حتى لو لم يُرصد سليماً من قبل.
+  window.netIssues = function (row) {
+    const d = row?.data || {}, out = [];
+    for (const [k, c] of Object.entries(row?.st?.chk || {})) {
+      if (!c.on || /^psu/.test(k)) continue;
+      const [kind, p] = k.split(':');
+      const since = c.since ? '، منذ ' + new Date(c.since).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }) : '';
+      const t = { cpu: ['crit', 'معالج الـ CCR مضغوط'], temp: ['crit', 'حرارة الـ CCR مرتفعة'], line_down: ['crit', 'خط الإنترنت مقطوع'], line_loss: ['warn', 'فقد في خط الإنترنت'], line_slow: ['warn', 'استجابة الإنترنت بطيئة'],
+        port: ['crit', `المنفذ ${p} مقطوع`], rate: ['warn', `سرعة المنفذ ${p} انخفضت`], err: ['warn', `أخطاء متزايدة على المنفذ ${p}`] }[kind];
+      if (t) out.push({ sev: t[0], text: t[1] + since });
+    }
+    for (const [k, v] of Object.entries(d.psu || {})) if (v && v !== 'ok') out.push({ sev: 'warn', text: `مزوّد الطاقة ${k.slice(3)} في الـ CCR لا يعمل أو غير موصول بالكهرباء` });
+    return out;
+  };
+
   let o = null, active = false, okAt = 0, tryAt = 0, err = '', running = null, again = false;
 
   function bar() {

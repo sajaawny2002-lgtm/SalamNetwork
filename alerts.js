@@ -69,6 +69,12 @@ async function computeNow() {
   if (staleScan) groups.push({ sev: 'crit', t: 'فحص الراوترات متأخر', body: `<div class="note">الـ CCR متصل لكن آخر فحص للراوترات ${st.last_scan_at ? esc(ago(st.last_scan_at)) : 'لم يصل بعد'}. راجع نافذة برنامج المراقبة على جهازك.</div>` });
   if (st && stalePing) groups.push({ sev: 'crit', t: 'المراقبة متوقفة', body: `<div class="note">${st.ccr_last_ping ? 'آخر نبضة ' + esc(ago(st.ccr_last_ping)) : 'لم تصل أي نبضة بعد'}. إما أن برنامج المراقبة متوقف على جهازك، أو انقطع الاتصال بالـ CCR. حالات الراوترات أدناه قد لا تكون حديثة.</div>` });
 
+  const net = await tryQ(db.from('net_state').select('taken_at,data,st').eq('id', 1).maybeSingle());
+  if (net && Date.now() - new Date(net.taken_at) < 6 * 60000) {
+    const iss = netIssues(net), sev = iss.some((x) => x.sev === 'crit') ? 'crit' : 'warn';
+    if (iss.length) groups.push({ sev, t: `صحة الشبكة (${iss.length})`, body: `<ul>${iss.map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul><a href="health.html">افتح صحة الشبكة ←</a>` });
+  }
+
   const routers = await tryQ(db.from('routers').select('*').limit(2000));
   if (routers) {
     const down = routers.filter((r) => r.online === false && r.ip && (r.down_alerted || !r.last_seen || stale(r.last_seen))); // المؤكد انقطاعها فقط، كصفحة الراوترات

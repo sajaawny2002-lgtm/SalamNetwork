@@ -7,6 +7,7 @@
     bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>',
     router: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M13.5 6.5a5 5 0 0 1 7 0"/>',
     wifi: '<path d="M2.5 9.5a14 14 0 0 1 19 0M5.8 13a9 9 0 0 1 12.4 0M9 16.3a4.5 4.5 0 0 1 6 0M12 19.5h.01"/>',
+    pulse: '<path d="M2.5 12h4l2.5-7 5 14 2.5-7h5"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
     plus: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
     box: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
@@ -26,6 +27,7 @@
     { t: 'المتابعة', items: [
       { sec: 'overview', label: 'الرئيسية', title: 'نظرة عامة', icon: 'home', owner: true },
       { href: 'alerts.html', label: 'التنبيهات', icon: 'bell', perm: 'alerts', badge: true },
+      { href: 'health.html', label: 'صحة الشبكة', icon: 'pulse', perm: 'routers' },
       { href: 'routers.html', label: 'الراوترات', icon: 'router', perm: 'routers' },
       { href: 'hotspot.html', label: 'الهوتسبوت', icon: 'wifi', perm: 'hotspot' },
       { href: 'pppoe.html', label: 'اشتراكات PPPoE', short: 'PPPoE', icon: 'globe', perm: 'pppoe' }] },

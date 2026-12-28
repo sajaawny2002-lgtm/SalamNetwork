@@ -1518,15 +1518,21 @@ async function refreshNet() {
   const get = async (q) => { try { const { data, error } = await q; return error ? null : data; } catch (_) { return null; } };
   const may = (k) => permOf(k) !== 'none';
   try {
-    const [st, rt, hs, pp] = await Promise.all([
+    const [st, rt, hs, pp, net] = await Promise.all([
       may('routers') || may('pppoe') ? get(db.from('monitor_state').select('ccr_last_ping,last_scan_at').eq('id', 1).maybeSingle()) : null,
       may('routers') ? get(db.from('routers').select('online,last_seen,down_alerted').limit(2000)) : null,
       may('hotspot') ? get(db.from('hotspot_stats').select('taken_at,total').order('taken_at', { ascending: false }).limit(1)) : null,
-      may('pppoe') ? get(db.from('pppoe_subs').select('online').limit(5000)) : null
+      may('pppoe') ? get(db.from('pppoe_subs').select('online').limit(5000)) : null,
+      may('routers') ? get(db.from('net_state').select('taken_at,data').eq('id', 1).maybeSingle()) : null
     ]);
     const tile = (href, label, value, note, cls = '') => `<a class="net-t ${cls}" href="${href}"><span>${label}</span><b>${value}</b><small>${note}</small></a>`;
     const out = [], ping = !old(st?.ccr_last_ping);
-    if (st) out.push(ping ? tile('routers.html', 'الـ CCR', 'متصل', 'المراقبة تعمل', 'ok') : tile('routers.html', 'الـ CCR', 'لا نبضات', 'البيانات قديمة، تأكد من برنامج المراقبة', 'bad'));
+    if (st) out.push(ping ? tile(may('routers') ? 'health.html' : 'pppoe.html', 'الـ CCR', 'متصل', 'المراقبة تعمل', 'ok') : tile(may('routers') ? 'health.html' : 'pppoe.html', 'الـ CCR', 'لا نبضات', 'البيانات قديمة، تأكد من برنامج المراقبة', 'bad'));
+    if (net && Date.now() - new Date(net.taken_at) < 6 * 60000) {
+      const t = ['1.1.1.1', '8.8.8.8'].map((k) => net.data.ping?.[k]?.loss).filter((x) => x != null), loss = t.length ? Math.min(...t) : null;
+      const b = net.data.wan?.rx_bps;
+      out.push(tile('health.html', 'خط الإنترنت، التحميل الآن', b == null ? '—' : `${(b / 1e6).toFixed(0)} <i>Mbps</i>`, loss == null ? 'لا قياس للفقد' : loss >= 100 ? 'مقطوع' : loss >= 20 ? `فقد ${loss}%` : 'الخط سليم', loss == null ? '' : loss >= 20 ? 'bad' : 'ok'));
+    }
     if (rt) {
       const fresh = ping && !old(st?.last_scan_at);
       const on = rt.filter((r) => r.online && !old(r.last_seen)).length;

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#ffffff" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+
+<link rel="icon" type="image/png" href="icons/icon-192.png" />
+<title>صحة الشبكة</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<link rel="stylesheet" href="ui.css?v=17" />
+<link rel="stylesheet" href="pages.css?v=17" />
+<script>document.documentElement.dataset.theme=(()=>{try{return localStorage.getItem('uiTheme')}catch(_){}})()||'light'</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="tt"><h1>صحة الشبكة</h1><p>خط الإنترنت والـ CCR والمنافذ</p></div>
+    <button id="rangeBtn" class="btn sec hidden">آخر 24 ساعة</button>
+  </header>
+  <div id="msg" class="msg">جارٍ التحميل…</div>
+  <form id="login" class="hidden card">
+    <h3>تسجيل الدخول</h3>
+    <label for="lEmail">البريد الإلكتروني</label><input id="lEmail" type="email" class="ltr" required autocomplete="username" />
+    <label for="lPass">كلمة المرور</label><input id="lPass" type="password" class="ltr" required autocomplete="current-password" />
+    <div id="lErr" class="err"></div>
+    <button class="btn" type="submit">دخول</button>
+  </form>
+
+  <main id="main" class="hidden">
+    <div id="stale" class="warnbox hidden"></div>
+    <div id="verdict"></div>
+    <h2>خط الإنترنت <span id="wanName" class="note"></span></h2>
+    <div class="stats" id="lineStats"></div>
+    <div class="chart"><div class="tools" style="margin-bottom:6px"><div><b id="chartT"></b> <span id="chartV" class="note num"></span></div>
+      <select id="chartMetric" aria-label="ماذا يعرض المنحنى"><option value="rx_bps">سرعة التحميل</option><option value="tx_bps">سرعة الرفع</option><option value="loss">الفقد</option><option value="rtt">زمن الاستجابة</option><option value="cpu">معالج الـ CCR</option><option value="cpu_temp">حرارة المعالج</option></select></div><div id="chart"></div></div>
+    <h2>جهاز الـ CCR <span id="ccrName" class="note"></span></h2>
+    <div class="stats" id="ccrStats"></div>
+    <h2>المنافذ <span id="portSum" class="note"></span></h2>
+    <div id="list" class="grid"></div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status"></div>
+<script src="auth-guard.js?v=17"></script>
+<script src="nav.js?v=17"></script>
+<script src="refresh.js?v=17"></script>
+<script src="health.js?v=17"></script>
+</body>
+</html>
