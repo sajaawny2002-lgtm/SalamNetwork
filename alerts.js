@@ -15,14 +15,7 @@ function show(which, text) {
   if ($(TOP_BTN)) $(TOP_BTN).classList.toggle('hidden', which !== 'main' || (TOP_BTN === 'addBtn' && !canEdit));
   if (text) $('msg').textContent = text;
 }
-function ago(ts) {
-  const m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
-  if (m < 1) return 'الآن';
-  if (m < 60) return `قبل ${m} دقيقة`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `قبل ${h} ساعة` + (m % 60 ? ` و${m % 60} دقيقة` : '');
-  return `قبل ${Math.floor(h / 24)} يوم`;
-}
+// ago() في refresh.js
 const fmtTs = (ts) => new Date(ts).toLocaleString('ar-EG-u-nu-latn');
 const stale = (ts) => !ts || (Date.now() - new Date(ts).getTime()) / 60000 > STALE_MIN;
 async function start() {
@@ -31,13 +24,12 @@ async function start() {
   if (!data.session) return show('login');
   let { data: role, error } = await db.from('user_roles').select('role, perms').eq('user_id', data.session.user.id).maybeSingle();
   if (error && /perms/.test(error.message)) ({ data: role, error } = await db.from('user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle()); // قبل permissions.sql
-  if (error) return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message);
+  if (error) { AutoRefresh.retry(start); return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message + ' (ستُعاد المحاولة تلقائياً)'); }
   if (!['owner', 'employee'].includes(role?.role)) return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   const lvl = role.role === 'owner' ? 'owner' : (role.perms?.alerts ?? 'view');
   if (lvl === 'none') return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   canEdit = lvl === 'owner' || lvl === 'edit';
-  show('main');
-  await load();
+  await AutoRefresh.start({ db, show, load, source: () => ({ label: 'آخر فحص للشبكة', ts: scanAt }) });
 }
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -51,10 +43,17 @@ $('login').addEventListener('submit', async (e) => {
 
 const SEV = { critical: 'حرج', warning: 'تنبيه', info: 'معلومة' };
 const DAY = 864e5;
-let events = [], seenAt = null, maxId = null, tab = 'now';
+let events = [], seenAt = null, maxId = null, tab = 'now', scanAt = null;
+let missed = false; // تعذّر تحميل جزء من البيانات: لا نقول «لا توجد مشاكل»
 
-// يحاول تحميل جدول؛ إذا مُنع (لا صلاحية) أو غير موجود يرجع null بصمت
-async function tryQ(q) { try { const { data, error } = await q; return error ? null : data; } catch (_) { return null; } }
+// يحاول تحميل جدول؛ إذا مُنع (لا صلاحية) أو غير موجود يرجع null بصمت، وأي خطأ آخر (كانقطاع الشبكة) يُسجَّل في missed
+async function tryQ(q) {
+  try {
+    const { data, error } = await q;
+    if (error && !['42501', '42P01', 'PGRST205'].includes(error.code)) missed = true;
+    return error ? null : data;
+  } catch (_) { missed = true; return null; }
+}
 
 const list = (arr, fmt, page, n = 8) => `<ul>${arr.slice(0, n).map((x) => `<li>${fmt(x)}</li>`).join('')}</ul>${arr.length > n ? `<a href="${page}">عرض الكل (${arr.length}) ←</a>` : ''}`;
 const rHref = (ip) => 'routers.html?ip=' + encodeURIComponent(ip);
@@ -64,13 +63,16 @@ const rLabel = (r) => `<a href="${rHref(r.ip)}">${esc(r.location && !r.location.
 async function computeNow() {
   const groups = [];
   const st = await tryQ(db.from('monitor_state').select('ccr_last_ping,last_scan_at').eq('id', 1).maybeSingle());
+  scanAt = st?.last_scan_at || null;
   const stalePing = st ? stale(st.ccr_last_ping) : false;
+  const staleScan = !!st && !stalePing && stale(st.last_scan_at);
+  if (staleScan) groups.push({ sev: 'crit', t: '⏸ فحص الراوترات متأخر', body: `<div class="note">الـ CCR متصل لكن آخر فحص للراوترات ${st.last_scan_at ? esc(ago(st.last_scan_at)) : 'لم يصل بعد'}. راجع نافذة برنامج المراقبة على جهازك.</div>` });
   if (st && stalePing) groups.push({ sev: 'crit', t: '⏸ المراقبة متوقفة', body: `<div class="note">${st.ccr_last_ping ? 'آخر نبضة ' + esc(ago(st.ccr_last_ping)) : 'لم تصل أي نبضة بعد'}. إما أن برنامج المراقبة متوقف على جهازك، أو انقطع الاتصال بالـ CCR. حالات الراوترات أدناه قد لا تكون حديثة.</div>` });
 
   const routers = await tryQ(db.from('routers').select('*').limit(2000));
   if (routers) {
-    const down = routers.filter((r) => r.online === false && r.ip);
-    if (down.length && !stalePing) groups.push({ sev: 'crit', t: `🔴 راوترات منقطعة (${down.length})`, body: list(down.sort((a, b) => String(a.last_seen || '').localeCompare(String(b.last_seen || ''))), (r) => `${rLabel(r)} — آخر ظهور ${r.last_seen ? esc(ago(r.last_seen)) : 'غير معروف'}`, 'routers.html') });
+    const down = routers.filter((r) => r.online === false && r.ip && (r.down_alerted || !r.last_seen || stale(r.last_seen))); // المؤكد انقطاعها فقط، كصفحة الراوترات
+    if (down.length && !stalePing && !staleScan) groups.push({ sev: 'crit', t: `🔴 راوترات منقطعة (${down.length})`, body: list(down.sort((a, b) => String(a.last_seen || '').localeCompare(String(b.last_seen || ''))), (r) => `${rLabel(r)} — آخر ظهور ${r.last_seen ? esc(ago(r.last_seen)) : 'غير معروف'}`, 'routers.html') });
     const fault = routers.filter((r) => r.status === 'fault'); // حالة العطل المسجّلة (وليس نص نوع العطل: «لا يوجد» قيمة سليمة)
     if (fault.length) groups.push({ sev: 'warn', t: `⚠️ راوترات فيها عطل مسجّل (${fault.length})`, body: list(fault, (r) => `${rLabel(r)} — ${esc(r.fault_type && r.fault_type !== 'لا يوجد' ? r.fault_type : 'نوع العطل غير محدد')}`, 'routers.html') });
     const unnamed = routers.filter((r) => r.auto_added && String(r.location || '').startsWith('جهاز جديد'));
@@ -97,8 +99,9 @@ function renderNow(groups) {
   const crit = groups.filter((g) => g.sev === 'crit').length;
   $('cNow').textContent = groups.length ? `(${groups.length})` : '';
   $('nowList').innerHTML = groups.length ? groups.map((g) => `<div class="grp ${g.sev}"><h3>${g.t}</h3>${g.body}</div>`).join('')
-    : '<div class="empty">✅ لا توجد مشاكل تحتاج انتباهك الآن.</div>';
-  $('stale').classList.add('hidden');
+    : missed ? '' : '<div class="empty">✅ لا توجد مشاكل تحتاج انتباهك الآن.</div>';
+  $('stale').textContent = '⚠ تعذّر تحميل جزء من البيانات، فقد لا تكون القائمة أدناه كاملة.';
+  $('stale').classList.toggle('hidden', !missed);
   return crit;
 }
 
@@ -135,6 +138,7 @@ function browserNotify(fresh) {
 }
 
 async function load() {
+  missed = false;
   const [groups, ev, stt] = await Promise.all([
     computeNow(),
     db.from('alerts').select('*').order('created_at', { ascending: false }).limit(200),
@@ -142,7 +146,7 @@ async function load() {
   ]);
   if (ev.error) {
     const missing = /relation|does not exist|schema cache/i.test(ev.error.message);
-    return show('msg', missing ? 'جدول التنبيهات غير موجود: شغّل ملف alerts.sql في Supabase أولاً.' : 'تعذر التحميل: ' + ev.error.message);
+    throw new Error(missing ? 'جدول التنبيهات غير موجود: شغّل ملف alerts.sql في Supabase أولاً.' : 'تعذر التحميل: ' + ev.error.message);
   }
   events = ev.data;
   seenAt = stt?.seen_at || null;
@@ -172,5 +176,10 @@ $('readBtn').onclick = async () => {
 if ('Notification' in window && Notification.permission === 'default') {
   $('notifBtn').onclick = async () => { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'سيصلك إشعار من المتصفح أثناء فتح هذه الصفحة' : 'لم يُسمح بالإشعارات'); $('notifBtn').remove(); };
 } else { $('notifBtn').remove(); }
-setInterval(() => { if (!document.hidden && !$('main').classList.contains('hidden')) load(); }, 60000);
+// والصفحة مخفية: نفحص التنبيهات الجديدة فقط كل دقيقتين، وفقط إن فُعّلت إشعارات المتصفح
+setInterval(async () => {
+  if (!document.hidden || maxId === null || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const fresh = await tryQ(db.from('alerts').select('id,title,body').gt('id', maxId).order('id', { ascending: false }).limit(20));
+  if (fresh?.length) { maxId = fresh[0].id; browserNotify(fresh); }
+}, 120000);
 start();

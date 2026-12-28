@@ -15,14 +15,7 @@ function show(which, text) {
   if ($(TOP_BTN)) $(TOP_BTN).classList.toggle('hidden', which !== 'main' || (TOP_BTN === 'addBtn' && !canEdit));
   if (text) $('msg').textContent = text;
 }
-function ago(ts) {
-  const m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
-  if (m < 1) return 'الآن';
-  if (m < 60) return `قبل ${m} دقيقة`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `قبل ${h} ساعة` + (m % 60 ? ` و${m % 60} دقيقة` : '');
-  return `قبل ${Math.floor(h / 24)} يوم`;
-}
+// ago() في refresh.js
 const fmtTs = (ts) => new Date(ts).toLocaleString('ar-EG-u-nu-latn');
 const stale = (ts) => !ts || (Date.now() - new Date(ts).getTime()) / 60000 > STALE_MIN;
 async function start() {
@@ -31,13 +24,12 @@ async function start() {
   if (!data.session) return show('login');
   let { data: role, error } = await db.from('user_roles').select('role, perms').eq('user_id', data.session.user.id).maybeSingle();
   if (error && /perms/.test(error.message)) ({ data: role, error } = await db.from('user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle()); // قبل permissions.sql
-  if (error) return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message);
+  if (error) { AutoRefresh.retry(start); return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message + ' (ستُعاد المحاولة تلقائياً)'); }
   if (!['owner', 'employee'].includes(role?.role)) return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   const lvl = role.role === 'owner' ? 'owner' : (role.perms?.hotspot ?? 'view');
   if (lvl === 'none') return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   canEdit = lvl === 'owner' || lvl === 'edit';
-  show('main');
-  await load();
+  await AutoRefresh.start({ db, show, load, source: () => ({ label: 'آخر فحص للهوتسبوت', ts: latest?.taken_at }), onFirst: () => live.poll() });
 }
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -49,11 +41,8 @@ $('login').addEventListener('submit', async (e) => {
 });
 
 const RANGES = [{ h: 24, t: 'آخر 24 ساعة', l: '24 ساعة' }, { h: 168, t: 'آخر 7 أيام', l: '7 أيام' }, { h: 6, t: 'آخر 6 ساعات', l: '6 ساعات' }];
-let ri = 0, series = [], latest = null;
-let live = null;            // آخر قراءة مباشرة {taken_at, data:{hotspot, pppoe}}
-let liveSeenAt = 0, liveErr = '';  // وقت (بساعة هذا الجهاز) آخر تغيّر في taken_at: لا يتأثر باختلاف ساعة الجهاز عن الخادم
-const liveFresh = () => !!live && Date.now() - liveSeenAt < 20000;
-const liveWhy = () => (liveErr ? '⚠ تعذّرت قراءة جدول live_traffic: ' + liveErr : !live ? '⚪ لا توجد قراءة حية بعد — تأكد من تشغيل traffic.sql ومن عمل py monitor.py --live' : '⚪ غير مباشر — آخر قراءة متوقفة، تأكد أن السكريبت ما زال يعمل');
+let ri = 0, series = [], latest = null, loadedRange = -1; // loadedRange: الفترة المحمّلة في series
+const live = LiveTraffic(db, () => updateLive()); // القراءة المباشرة (refresh.js)
 let COLS = 'taken_at,total,by_iface,traffic'; // يُخفَّض تلقائياً إن لم يُشغَّل traffic.sql بعد
 const fmtBytes = (n) => { if (n == null) return '—'; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0, v = Number(n); while (v >= 1024 && i < 4) { v /= 1024; i++; } return (i ? v.toFixed(v >= 100 ? 0 : 1) : v) + ' ' + u[i]; };
 const fmtRate = (b) => (b == null ? '—' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' Mbps' : (b / 1e3).toFixed(0) + ' Kbps');
@@ -83,15 +72,25 @@ async function fetchSeries(hours) {
 }
 
 async function load() {
+  const r = ri;
   try {
+    if (loadedRange === r && series.length) { // تحديث تزايدي: اللقطات الجديدة فقط بدل الفترة كاملة (توفير للـ egress)
+      const { data, error } = await db.from('hotspot_stats').select(COLS).gt('taken_at', series[series.length - 1].taken_at).order('taken_at', { ascending: true }).limit(1000);
+      if (error) throw error;
+      const cutoff = Date.now() - RANGES[r].h * 3600e3;
+      if (data.length) latest = data[data.length - 1];
+      series = series.concat(data).filter((p) => new Date(p.taken_at).getTime() >= cutoff);
+      return render(); // حتى دون لقطات جديدة: ليظهر تنبيه توقف المراقبة في وقته
+    }
     let last = await db.from('hotspot_stats').select(COLS).order('taken_at', { ascending: false }).limit(1);
     if (last.error && /traffic/.test(last.error.message)) { COLS = 'taken_at,total,by_iface'; last = await db.from('hotspot_stats').select(COLS).order('taken_at', { ascending: false }).limit(1); }
     if (last.error) throw last.error;
-    latest = last.data[0] || null;
-    series = await fetchSeries(RANGES[ri].h);
+    const s = await fetchSeries(RANGES[r].h);
+    latest = s[s.length - 1] || last.data[0] || null;
+    series = s; loadedRange = r;
   } catch (e) {
     const missing = /relation|does not exist|schema cache/i.test(e.message || '');
-    return show('msg', missing ? 'الجداول غير موجودة: شغّل ملف subscribers.sql في Supabase أولاً.' : 'تعذر التحميل: ' + e.message);
+    throw new Error(missing ? 'الجداول غير موجودة: شغّل ملف subscribers.sql في Supabase أولاً.' : 'تعذر التحميل: ' + e.message);
   }
   render();
 }
@@ -104,8 +103,9 @@ function chartSvg(pts, val = (p) => p.total, fmtV = (v) => String(v), label = '�
   const x = (p) => P + ((new Date(p.taken_at).getTime() - t0) / Math.max(1, t1 - t0)) * (W - P * 1.4);
   const y = (v) => H - 22 - (v / max) * (H - 40);
   const line = pts.map((p) => `${x(p).toFixed(1)},${y(val(p)).toFixed(1)}`).join(' ');
-  const tm = (t) => new Date(t).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+  const long = t1 - t0 > 26 * 3600e3; // فترة أطول من يوم: نعرض التاريخ أيضاً
+  const tm = (t) => new Date(t).toLocaleString('ar-EG-u-nu-latn', { ...(long ? { month: 'numeric', day: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' });
+  return `<svg viewBox="0 0 ${W} ${H}" style="direction:ltr" role="img" aria-label="${esc(label)}">
     <line x1="${P}" y1="${y(0)}" x2="${W}" y2="${y(0)}" stroke="#1e293b"/><line x1="${P}" y1="${y(max)}" x2="${W}" y2="${y(max)}" stroke="#1e293b" stroke-dasharray="3 4"/>
     <polygon points="${P},${y(0)} ${line} ${x(pts[pts.length - 1]).toFixed(1)},${y(0)}" fill="rgba(56,189,248,.15)"/>
     <polyline points="${line}" fill="none" stroke="#38bdf8" stroke-width="2" vector-effect="non-scaling-stroke"/>
@@ -116,8 +116,7 @@ function chartSvg(pts, val = (p) => p.total, fmtV = (v) => String(v), label = '�
 let trNow = {};
 // يحدّث الأرقام الحية فقط (دون إعادة بناء البطاقات): من القراءة المباشرة إن كانت حديثة، وإلا من آخر لقطة محفوظة
 function updateLive() {
-  const f = liveFresh();
-  const src = f ? live.data.hotspot || {} : trNow;
+  const src = live.fresh() ? live.data('hotspot') : trNow;
   let d = 0, u = 0, any = false;
   const maxD = Math.max(1, ...Object.values(src).map((v) => v?.tx_bps || 0));
   for (const [k, v] of Object.entries(src)) { if (v?.tx_bps != null) { d += v.tx_bps; any = true; } if (v?.rx_bps != null) u += v.rx_bps; }
@@ -126,26 +125,7 @@ function updateLive() {
   document.querySelectorAll('.lv-down').forEach((el) => { el.textContent = fmtRate(src[el.dataset.ifc]?.tx_bps); });
   document.querySelectorAll('.lv-up').forEach((el) => { el.textContent = fmtRate(src[el.dataset.ifc]?.rx_bps); });
   document.querySelectorAll('.lv-bar').forEach((el) => { el.style.width = Math.round(((src[el.dataset.ifc]?.tx_bps || 0) / maxD) * 100) + '%'; });
-  const b = $('liveBadge');
-  if (f) { b.textContent = `🟢 مباشر — آخر قراءة قبل ${Math.max(0, Math.round((Date.now() - liveSeenAt) / 1000))} ث`; b.style.color = 'var(--ok)'; }
-  else { b.textContent = liveWhy() + ' (تُعرض السرعة من آخر فحص محفوظ)'; b.style.color = 'var(--mut)'; }
-}
-let lastPing = 0;
-// نُعلم المراقب أن هناك من يشاهد (يرسل القراءة الحية 45 ثانية بعد كل إعلام)
-async function pingLive() {
-  if (Date.now() - lastPing < 10000) return;
-  lastPing = Date.now();
-  try { await db.rpc('live_ping'); } catch (_) { /* قبل تشغيل traffic.sql */ }
-}
-async function pollLive() {
-  if (document.hidden || $('main').classList.contains('hidden')) return;
-  pingLive();
-  try {
-    const { data, error } = await db.from('live_traffic').select('taken_at,data').eq('id', 1).maybeSingle();
-    if (error) liveErr = error.message || String(error.code || 'خطأ');
-    else { liveErr = ''; if (data) { if (!live || live.taken_at !== data.taken_at) liveSeenAt = Date.now(); live = data; } }
-  } catch (e) { liveErr = String(e.message || e); }
-  updateLive();
+  live.badge();
 }
 
 function render() {
@@ -154,14 +134,13 @@ function render() {
   const old = !latest || stale(latest.taken_at);
   $('stale').classList.toggle('hidden', !old);
   $('stale').textContent = !latest ? 'لا توجد بيانات بعد. شغّل subscribers.sql ثم برنامج المراقبة (monitor.py).'
-    : `⏸ المراقبة متوقفة — آخر تحديث ${ago(latest.taken_at)}. الأرقام أدناه قديمة وليست الوضع الحالي.`;
+    : `⏸ فحص الهوتسبوت متوقف، آخر فحص ${ago(latest.taken_at)}. الأرقام أدناه قديمة وليست الوضع الحالي.`;
   $('sNow').textContent = latest ? latest.total : '—';
   $('sNow').style.color = old ? 'var(--mut)' : 'var(--ok)';
   const tot = series.map((p) => p.total);
   $('sPeak').textContent = tot.length ? Math.max(...tot) : '—';
   $('sAvg').textContent = tot.length ? Math.round(tot.reduce((a, b) => a + b, 0) / tot.length) : '—';
   $('sPeakL').textContent = `أعلى عدد (${R.l})`; $('sAvgL').textContent = `المتوسط (${R.l})`;
-  $('upd').textContent = latest ? `آخر تحديث: ${fmtTs(latest.taken_at)} (${ago(latest.taken_at)})` : '';
   const metric = $('chartMetric').value;
   $('chartT').textContent = `${metric === 'down' ? 'التحميل الإجمالي (Mbps)' : metric === 'up' ? 'الرفع الإجمالي (Mbps)' : 'عدد المتصلين'} — ${R.t}`;
   $('chart').innerHTML = metric === 'users' ? chartSvg(series)
@@ -194,18 +173,5 @@ function render() {
 }
 
 $('chartMetric').addEventListener('input', render);
-$('rangeBtn').onclick = async () => { ri = (ri + 1) % RANGES.length; await load(); };
-// تحديث تزايدي: نجلب اللقطات الجديدة فقط بدل إعادة تحميل الفترة كاملة كل دقيقة (توفير للـ egress)
-async function refresh() {
-  if (document.hidden || $('main').classList.contains('hidden')) return;
-  if (!series.length) return load();
-  const { data, error } = await db.from('hotspot_stats').select(COLS).gt('taken_at', series[series.length - 1].taken_at).order('taken_at', { ascending: true }).limit(1000);
-  if (error || !data.length) return;
-  const cutoff = Date.now() - RANGES[ri].h * 3600e3;
-  series = series.concat(data).filter((p) => new Date(p.taken_at).getTime() >= cutoff);
-  latest = data[data.length - 1];
-  render();
-}
-setInterval(refresh, 60000);
-setInterval(pollLive, 3000);
-start().then(pollLive);
+$('rangeBtn').onclick = async () => { ri = (ri + 1) % RANGES.length; $('rangeBtn').textContent = RANGES[ri].t; await AutoRefresh.now(); };
+start();

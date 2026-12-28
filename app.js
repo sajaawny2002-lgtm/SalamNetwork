@@ -253,6 +253,7 @@ let role = 'owner';  // يتحدد بعد تسجيل الدخول
 let currentUserId = '';
 let isAuthed = !db; // بدون Supabase يعمل التطبيق محلياً بدون تسجيل دخول
 let lastSyncError = '';
+let lastPullAt = 0;
 
 function errText(err) {
   return (err && (err.message || err.details)) || String(err);
@@ -400,6 +401,7 @@ async function syncFromSupabase(showToast = false) {
   }
   if (!isAuthed || syncing) return;
   syncing = true;
+  lastPullAt = Date.now();
   setSyncBadge('جاري المزامنة...', 'local');
   try {
     if (!(await flushOutbox())) {
@@ -1538,7 +1540,7 @@ function applyRole() {
   switchSection(emp ? 'operations' : 'overview');
 }
 
-// عدّاد التنبيهات غير المقروءة بجانب رابط «التنبيهات» (يُحدَّث كل دقيقتين)
+// عدّاد التنبيهات غير المقروءة بجانب رابط «التنبيهات» (يُحدَّث كل دقيقة والصفحة ظاهرة)
 async function refreshAlertBadge() {
   const el = $('alertBadge');
   if (!db || !el || role === null || permOf('alerts') === 'none') return;
@@ -1552,7 +1554,7 @@ async function refreshAlertBadge() {
     el.classList.toggle('hidden', !count);
   } catch (_) { /* بدون جدول التنبيهات بعد */ }
 }
-setInterval(refreshAlertBadge, 120000);
+setInterval(() => { if (!document.hidden) refreshAlertBadge(); }, 60000);
 
 async function onSignedIn(session) {
   if (isAuthed || signingIn) return;
@@ -1662,6 +1664,15 @@ if (db) {
 }
 
 window.addEventListener('online', () => syncFromSupabase(false));
+
+// عند الرجوع للصفحة: نسحب ما سجّله الآخرون (إن مرّت دقيقة على آخر سحب)، إلا إذا كان المستخدم يكتب أو في إعداداته تعديل غير محفوظ
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !isAuthed) return;
+  refreshAlertBadge();
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '') || document.querySelector('dialog[open]');
+  const dirty = num($('settingsCompanyRate').value, 0) !== state.settings.companyRate || num($('settingsWalletFee').value, 0) !== state.settings.walletFeePct;
+  if (!typing && !dirty && Date.now() - lastPullAt > 60000) syncFromSupabase(false);
+});
 
 /* ════════════════════════════════════════════════════════════
    التطبيق القابل للتثبيت (PWA)

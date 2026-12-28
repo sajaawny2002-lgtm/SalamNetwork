@@ -22,14 +22,7 @@ function show(which, text) {
 const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' }) : 'لم تتم');
 const ageDays = (d) => (d ? Math.floor((Date.now() - new Date(d + 'T00:00:00')) / 864e5) : Infinity);
 const isOld = (r) => ageDays(r.last_maintenance) > 180;
-function ago(ts) {
-  const m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
-  if (m < 1) return 'الآن';
-  if (m < 60) return `قبل ${m} دقيقة`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `قبل ${h} ساعة` + (m % 60 ? ` و${m % 60} دقيقة` : '');
-  return `قبل ${Math.floor(h / 24)} يوم`;
-}
+// ago() في refresh.js
 const fmtTs = (ts) => new Date(ts).toLocaleString('ar-EG-u-nu-latn');
 const ipHref = (ip) => (/^[\w.\-:]+$/.test(ip) ? 'http://' + ip : null);
 
@@ -39,14 +32,12 @@ async function start() {
   if (!data.session) return show('login');
   let { data: role, error } = await db.from('user_roles').select('role, perms').eq('user_id', data.session.user.id).maybeSingle();
   if (error && /perms/.test(error.message)) ({ data: role, error } = await db.from('user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle()); // قبل permissions.sql
-  if (error) return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message);
+  if (error) { AutoRefresh.retry(start); return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message + ' (ستُعاد المحاولة تلقائياً)'); }
   if (!['owner', 'employee'].includes(role?.role)) return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   const lvl = role.role === 'owner' ? 'owner' : (role.perms?.routers ?? 'edit');
   if (lvl === 'none') return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   canEdit = lvl === 'owner' || lvl === 'edit';
-  show('main');
-  await load();
-  openFromLink();
+  await AutoRefresh.start({ db, show, load, source: () => ({ label: 'آخر فحص للراوترات', ts: scanState?.last_scan_at }), onFirst: openFromLink });
 }
 
 // فتح راوتر محدد من رابط (مثلاً من صفحة التنبيهات): routers.html?ip=192.168.1.5
@@ -64,29 +55,31 @@ async function load() {
   const { data, error } = await db.from('routers').select('*').order('created_at', { ascending: false });
   if (error) {
     const missing = /relation|does not exist|schema cache/i.test(error.message);
-    return show('msg', missing ? 'جدول الراوترات غير موجود: شغّل ملف routers.sql في Supabase أولاً.' : 'تعذر التحميل: ' + error.message);
+    throw new Error(missing ? 'جدول الراوترات غير موجود: شغّل ملف routers.sql في Supabase أولاً.' : 'تعذر التحميل: ' + error.message);
   }
-  rows = data;
   const st = await db.from('monitor_state').select('*').eq('id', 1).maybeSingle();
-  scanState = st.error ? null : st.data;
+  if (st.error) throw new Error('تعذر التحميل: ' + st.error.message);
+  rows = data;
+  scanState = st.data;
   const out = await db.from('ccr_outages').select('*').order('down_from', { ascending: false }).limit(10);
   outages = out.error ? [] : out.data;
   render();
 }
 
-// المراقبة متوقفة: لا نبضة حديثة من البرنامج → حالات الاتصال المخزّنة قديمة ولا يُعتمد عليها
-function monitorStale() {
-  const t = scanState?.ccr_last_ping || scanState?.last_scan_at;
-  return !t || (Date.now() - new Date(t).getTime()) / 60000 > CCR_DOWN_MIN;
-}
-const effOnline = (r) => (monitorStale() ? null : r.online);
+// حالات الراوترات قديمة: لا نبضة حديثة من البرنامج، أو البرنامج يعمل لكن فحص الراوترات نفسه متأخر
+const tooOld = (t) => !t || (Date.now() - new Date(t).getTime()) / 60000 > CCR_DOWN_MIN;
+const pingStale = () => tooOld(scanState?.ccr_last_ping);
+const monitorStale = () => pingStale() || tooOld(scanState?.last_scan_at);
+// true متصل، false منقطع، 'wait' لم يرد في آخر فحص ولم يتأكد انقطاعه بعد (يصل التنبيه بعد 5 فحوص، نحو 10 دقائق)، null غير معروف
+const effOnline = (r) => (monitorStale() ? null : r.online === false && !r.down_alerted && r.last_seen && !tooOld(r.last_seen) ? 'wait'
+  : r.online && tooOld(r.last_seen) ? null : r.online); // لا أخضر إلا لمن رآه الفحص نفسه حديثاً
 
 function render() {
   const q = $('q').value.trim().toLowerCase();
   const st = $('fStatus').value;
   const fi = $('fIface').value;
   let list = rows.filter((r) => (!fi || r.iface === fi) &&
-    (!st || (st === 'on' ? effOnline(r) === true : st === 'off' ? effOnline(r) === false : st === 'new' ? r.auto_added : r.status === st)) &&
+    (!st || (st === 'on' ? effOnline(r) === true : st === 'off' ? effOnline(r) === false : st === 'wait' ? effOnline(r) === 'wait' : st === 'off1d' ? effOnline(r) === false && r.last_seen && Date.now() - new Date(r.last_seen) > 864e5 : st === 'new' ? r.auto_added : r.status === st)) &&
     (!q || [r.model, r.location, r.ip, r.fault_type, r.notes].some((v) => String(v || '').toLowerCase().includes(q))));
   const sort = $('fSort').value;
   list = [...list].sort((a, b) =>
@@ -106,20 +99,23 @@ function render() {
   $('sBad').textContent = rows.filter((r) => r.status === 'fault').length;
   $('sOn').textContent = rows.filter((r) => effOnline(r) === true).length;
   $('sOff').textContent = rows.filter((r) => effOnline(r) === false).length;
-  $('scanInfo').textContent = scanState?.last_scan_at ? `آخر فحص من المايكروتك: ${new Date(scanState.last_scan_at).toLocaleString('ar-EG-u-nu-latn')} — وُجد ${scanState.found} وأُضيف ${scanState.added} جديد` : 'لم يتم أي فحص من المايكروتك بعد.';
+  const waiting = rows.filter((r) => effOnline(r) === 'wait').length;
+  $('scanInfo').textContent = !scanState?.last_scan_at ? 'لم يتم أي فحص من المايكروتك بعد.'
+    : monitorStale() ? (pingStale() ? '' : `⏸ فحص الراوترات متأخر رغم أن الـ CCR متصل، آخر فحص ${ago(scanState.last_scan_at)}. الحالات أدناه غير محدّثة.`)
+    : [waiting ? `${waiting} لم ترد في آخر فحص وجارٍ التأكد منها` : '', scanState.added ? `أُضيف ${scanState.added} جديد في آخر فحص` : ''].filter(Boolean).join(' · ');
   $('sOld').textContent = rows.filter(isOld).length;
 
   $('list').innerHTML = list.length ? list.map((r) => {
     const href = r.ip && ipHref(r.ip);
     const on = effOnline(r);
     return `<article class="card ${r.status === 'fault' ? 'fault' : ''}">
-      <div class="row"><h3><span class="dot ${on === true ? 'on' : on === false ? 'off' : ''}" title="${on === true ? 'متصل' : on === false ? 'منقطع' : monitorStale() ? 'المراقبة متوقفة — الحالة غير محدّثة' : 'لم يُفحص'}"></span>${esc(r.model)}</h3><span class="badge ${r.status}">${r.status === 'fault' ? 'فيه عطل' : 'بدون عطل'}</span></div>
+      <div class="row"><h3><span class="dot ${on === true ? 'on' : on === false ? 'off' : ''}"${on === 'wait' ? ' style="background:var(--warn)"' : ''} title="${on === true ? 'متصل' : on === false ? 'منقطع' : on === 'wait' ? 'لم يرد في آخر فحص' : monitorStale() ? 'المراقبة متوقفة — الحالة غير محدّثة' : 'لا حالة حديثة'}"></span>${esc(r.model)}</h3><span class="badge ${r.status}">${r.status === 'fault' ? 'فيه عطل' : 'بدون عطل'}</span></div>
       <div class="row"><span>📍 المكان</span><span>${esc(r.location)}</span></div>
       <div class="row"><span>🌐 IP</span>${r.ip ? (href ? `<a class="ip" href="${esc(href)}" target="_blank" rel="noopener">${esc(r.ip)}</a>` : `<span class="ip">${esc(r.ip)}</span>`) : '<span>—</span>'}</div>
       ${r.auto_added ? '<div><span class="badge new">جديد — عدّل الاسم والمكان</span></div>' : ''}
       ${r.iface ? `<div class="row"><span>🔌 الإنترفيس</span><span class="ip">${r.iface === '-' ? 'ping عادي' : esc(r.iface)}</span></div>` : ''}
       ${on === false ? `<div class="row off-txt"><span>⛔ منقطع — آخر اتصال</span><span>${r.last_seen ? esc(ago(r.last_seen)) + ' (' + esc(fmtTs(r.last_seen)) + ')' : 'غير معروف'}</span></div>`
-        : r.last_seen ? `<div class="row"><span>${monitorStale() ? '⏸ آخر ظهور (قبل توقف المراقبة)' : '📶 آخر ظهور'}</span><span>${esc(ago(r.last_seen))} (${esc(fmtTs(r.last_seen))})</span></div>` : ''}
+        : r.last_seen ? `<div class="row"><span>${monitorStale() ? '⏸ آخر ظهور (قبل توقف الفحص)' : on === 'wait' ? '🟡 لم يرد في آخر فحص، آخر ظهور' : '📶 آخر ظهور'}</span><span>${esc(ago(r.last_seen))} (${esc(fmtTs(r.last_seen))})</span></div>` : ''}
       <div class="row"><span>🛠 آخر صيانة</span><span style="${isOld(r) ? 'color:var(--warn)' : ''}">${fmtDate(r.last_maintenance)}</span></div>
       <div class="row"><span>⚠️ العطل</span><span>${esc(r.fault_type) || '—'}</span></div>
       ${r.notes ? `<div class="note">${esc(r.notes)}</div>` : ''}
@@ -172,7 +168,7 @@ $('form').addEventListener('submit', async (e) => {
   if (res.error) return ($('dErr').textContent = res.error.code === '23505' ? 'هذا الـ IP مسجّل لراوتر آخر' : 'تعذر الحفظ: ' + res.error.message);
   $('dlg').close();
   toast('تم الحفظ');
-  await load();
+  await AutoRefresh.now();
 });
 $('cancelBtn').onclick = () => $('dlg').close();
 $('addBtn').onclick = () => openForm(null);
@@ -194,7 +190,7 @@ $('list').addEventListener('click', async (e) => {
     if (error) return toast('تعذر التحديث: ' + error.message);
     toast('تم تسجيل الصيانة');
   }
-  await load();
+  await AutoRefresh.now();
 });
 
 function renderCcr() {
@@ -211,7 +207,6 @@ function renderCcr() {
   $('ccrOut').classList.toggle('hidden', !outages.length);
   $('ccrOutList').innerHTML = outages.map((o) => `<div>⛔ ${esc(fmtTs(o.down_from))} ← ${esc(fmtTs(o.down_to))} (${esc(o.minutes)} دقيقة)</div>`).join('');
 }
-setInterval(() => { if (!document.hidden && !$('main').classList.contains('hidden') && !$('dlg').open) load(); }, 60000); // لا تحميل والتبويب مخفي (توفيراً لحصة Supabase)
 
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();

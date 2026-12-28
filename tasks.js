@@ -26,21 +26,20 @@ async function start() {
   if (!data.session) return show('login');
   let { data: role, error } = await db.from('user_roles').select('role, perms').eq('user_id', data.session.user.id).maybeSingle();
   if (error && /perms/.test(error.message)) ({ data: role, error } = await db.from('user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle()); // قبل permissions.sql
-  if (error) return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message);
+  if (error) { AutoRefresh.retry(start); return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message + ' (ستُعاد المحاولة تلقائياً)'); }
   if (!['owner', 'employee'].includes(role?.role)) return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   const lvl = role.role === 'owner' ? 'owner' : (role.perms?.tasks ?? 'own');
   if (lvl === 'none') return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   isOwner = lvl === 'owner' || lvl === 'all'; // يرى كل المهام
   $('fWho').classList.toggle('hidden', !isOwner);
-  show('main');
-  await load();
+  await AutoRefresh.start({ db, show, load, source: null });
 }
 
 async function load() {
   const { data, error } = await db.from('tasks').select('*').order('created_at', { ascending: false });
   if (error) {
     const missing = /relation|does not exist|schema cache/i.test(error.message);
-    return show('msg', missing ? 'جدول المهام غير موجود: شغّل ملف tasks.sql في Supabase أولاً.' : 'تعذر التحميل: ' + error.message);
+    throw new Error(missing ? 'جدول المهام غير موجود: شغّل ملف tasks.sql في Supabase أولاً.' : 'تعذر التحميل: ' + error.message);
   }
   rows = data;
   if (isOwner) {
@@ -104,7 +103,7 @@ $('form').addEventListener('submit', async (e) => {
   if (res.error) return ($('dErr').textContent = 'تعذر الحفظ: ' + res.error.message);
   $('dlg').close();
   toast('تم الحفظ');
-  await load();
+  await AutoRefresh.now();
 });
 $('cancelBtn').onclick = () => $('dlg').close();
 $('addBtn').onclick = () => openForm(null);
@@ -134,7 +133,7 @@ $('list').addEventListener('click', async (e) => {
   }
   if (res.error) return toast('تعذر التنفيذ: ' + res.error.message);
   toast(act === 'del' ? 'تم الحذف' : 'تم التحديث');
-  await load();
+  await AutoRefresh.now();
 });
 
 $('login').addEventListener('submit', async (e) => {

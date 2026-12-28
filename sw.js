@@ -3,7 +3,7 @@
 // Service worker: يخزّن ملفات التطبيق ليفتح بسرعة وحتى مع ضعف الإنترنت.
 // طلبات Supabase (البيانات وتسجيل الدخول) لا تُخزَّن أبداً وتمر دائماً عبر الشبكة.
 // عند تعديل ملفات التطبيق: غيّر VERSION ليُحدَّث التخزين المؤقت.
-const VERSION = 'v13';
+const VERSION = 'v14';
 const CACHE = `network-dashboard-${VERSION}`;
 const CORE = [
   './',
@@ -16,6 +16,7 @@ const CORE = [
   'tasks.js',
   'nav.js',
   'auth-guard.js',
+  'refresh.js',
   'alerts.html',
   'alerts.js',
   'hotspot.html',

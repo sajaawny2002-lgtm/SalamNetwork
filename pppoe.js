@@ -15,14 +15,7 @@ function show(which, text) {
   if ($(TOP_BTN)) $(TOP_BTN).classList.toggle('hidden', which !== 'main' || (TOP_BTN === 'addBtn' && !canEdit));
   if (text) $('msg').textContent = text;
 }
-function ago(ts) {
-  const m = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
-  if (m < 1) return 'الآن';
-  if (m < 60) return `قبل ${m} دقيقة`;
-  const h = Math.floor(m / 60);
-  if (h < 48) return `قبل ${h} ساعة` + (m % 60 ? ` و${m % 60} دقيقة` : '');
-  return `قبل ${Math.floor(h / 24)} يوم`;
-}
+// ago() في refresh.js
 const fmtTs = (ts) => new Date(ts).toLocaleString('ar-EG-u-nu-latn');
 const stale = (ts) => !ts || (Date.now() - new Date(ts).getTime()) / 60000 > STALE_MIN;
 async function start() {
@@ -31,14 +24,12 @@ async function start() {
   if (!data.session) return show('login');
   let { data: role, error } = await db.from('user_roles').select('role, perms').eq('user_id', data.session.user.id).maybeSingle();
   if (error && /perms/.test(error.message)) ({ data: role, error } = await db.from('user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle()); // قبل permissions.sql
-  if (error) return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message);
+  if (error) { AutoRefresh.retry(start); return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message + ' (ستُعاد المحاولة تلقائياً)'); }
   if (!['owner', 'employee'].includes(role?.role)) return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   const lvl = role.role === 'owner' ? 'owner' : (role.perms?.pppoe ?? 'edit');
   if (lvl === 'none') return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   canEdit = lvl === 'owner' || lvl === 'edit';
-  show('main');
-  await load();
-  openFromLink();
+  await AutoRefresh.start({ db, show, load, source: () => ({ label: 'آخر فحص للمشتركين', ts: lastCheck() }), onFirst: () => { openFromLink(); live.poll(); } });
 }
 
 // فتح مشترك من رابط (مثلاً من صفحة التنبيهات): pppoe.html?user=ahmad
@@ -61,42 +52,26 @@ $('login').addEventListener('submit', async (e) => {
 });
 
 let rows = [], state = null, editingId = null;
-let live = null; // آخر قراءة مباشرة
-let liveSeenAt = 0, liveErr = '';  // وقت (بساعة هذا الجهاز) آخر تغيّر في taken_at: لا يتأثر باختلاف ساعة الجهاز عن الخادم
-const liveFresh = () => !!live && Date.now() - liveSeenAt < 20000;
-const liveWhy = () => (liveErr ? '⚠ تعذّرت قراءة جدول live_traffic: ' + liveErr : !live ? '⚪ لا توجد قراءة حية بعد — تأكد من تشغيل traffic.sql ومن عمل py monitor.py --live' : '⚪ غير مباشر — آخر قراءة متوقفة، تأكد أن السكريبت ما زال يعمل');
+const live = LiveTraffic(db, onLive); // القراءة المباشرة (refresh.js)
 // سرعة المشترك: من القراءة المباشرة إن كانت حديثة (التحميل=tx والرفع=rx)، وإلا من آخر فحص محفوظ
 function speedOf(r) {
-  if (liveFresh()) { const v = (live.data.pppoe || {})[r.username]; return v ? { up: v[0], down: v[1] } : null; }
+  if (live.fresh()) { const v = live.data('pppoe')[r.username]; return v ? { up: v[0], down: v[1] } : null; }
   return r.tx_bps != null || r.rx_bps != null ? { up: r.rx_bps, down: r.tx_bps } : null;
 }
 function updateLive() {
-  const f = liveFresh();
+  const f = live.fresh();
   document.querySelectorAll('[data-spd]').forEach((el) => {
     const r = rows.find((x) => x.username === el.dataset.spd); const v = r && speedOf(r);
     el.textContent = v ? `⬇ ${fmtRate(v.down) || '—'} · ⬆ ${fmtRate(v.up) || '—'}` : '—';
   });
-  const b = $('liveBadge');
-  if (b) { b.textContent = f ? `🟢 مباشر — آخر قراءة قبل ${Math.max(0, Math.round((Date.now() - liveSeenAt) / 1000))} ث` : liveWhy(); b.style.color = f ? 'var(--ok)' : 'var(--mut)'; }
-  const top = f ? Object.entries(live.data.pppoe || {}).map(([u, v]) => ({ u, d: v[1], up: v[0] })).filter((x) => x.d + x.up > 0).sort((a, b2) => (b2.d + b2.up) - (a.d + a.up)).slice(0, 5) : [];
+  live.badge();
+  const top = f ? Object.entries(live.data('pppoe')).map(([u, v]) => ({ u, d: v[1], up: v[0] })).filter((x) => x.d + x.up > 0).sort((a, b2) => (b2.d + b2.up) - (a.d + a.up)).slice(0, 5) : [];
   $('topNow').innerHTML = top.length ? '🔥 الأعلى استخداماً الآن: ' + top.map((x) => { const r = rows.find((y) => y.username === x.u); return `<a href="#" data-q="${esc(x.u)}">${esc(r?.owner_name || x.u)}</a> <span dir="ltr">⬇${esc(fmtRate(x.d) || '—')}</span>`; }).join(' · ') : '';
 }
-let lastPing = 0;
-// نُعلم المراقب أن هناك من يشاهد (يرسل القراءة الحية 45 ثانية بعد كل إعلام)
-async function pingLive() {
-  if (Date.now() - lastPing < 10000) return;
-  lastPing = Date.now();
-  try { await db.rpc('live_ping'); } catch (_) { /* قبل تشغيل traffic.sql */ }
-}
-async function pollLive() {
-  if (document.hidden || $('main').classList.contains('hidden') || $('dlg').open) return;
-  pingLive();
-  try {
-    const { data, error } = await db.from('live_traffic').select('taken_at,data').eq('id', 1).maybeSingle();
-    if (error) liveErr = error.message || String(error.code || 'خطأ');
-    else { liveErr = ''; if (data) { if (!live || live.taken_at !== data.taken_at) liveSeenAt = Date.now(); live = data; } }
-  } catch (e) { liveErr = String(e.message || e); }
-  if ($('fSort').value === 'speed') render(); else updateLive();
+// الترتيب حسب السرعة: نعيد بناء القائمة كل 15 ثانية فقط حتى لا تتحرك البطاقات تحت الإصبع، والأرقام نفسها تتحدّث كل قراءة
+let sortedAt = 0;
+function onLive() {
+  if ($('fSort').value === 'speed' && Date.now() - sortedAt > 15000) render(); else updateLive();
 }
 const fmtBytes = (n) => { if (n == null) return '—'; const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0, v = Number(n); while (v >= 1024 && i < 4) { v /= 1024; i++; } return (i ? v.toFixed(v >= 100 ? 0 : 1) : v) + ' ' + u[i]; };
 const fmtRate = (b) => (b == null ? null : b >= 1e6 ? (b / 1e6).toFixed(1) + ' Mbps' : (b / 1e3).toFixed(0) + ' Kbps');
@@ -108,18 +83,21 @@ const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getT
 const daysLeft = (d) => (d ? Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 864e5) : null);
 const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' }) : 'غير محدد');
 const addDays = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
-const isStale = () => stale(state?.ccr_last_ping);
+// آخر فحص فعلي للمشتركين: أحدث ظهور لمشترك متصل (وإن لم يكن أحد متصلاً فآخر نبضة)
+const lastCheck = () => rows.reduce((m, r) => (r.online && r.last_seen && (!m || new Date(r.last_seen) > new Date(m)) ? r.last_seen : m), null) || state?.ccr_last_ping;
+const isStale = () => stale(state?.ccr_last_ping) || stale(lastCheck());
 const eff = (r) => (isStale() ? null : r.online);
 
 async function load() {
   const { data, error } = await db.from('pppoe_subs').select('*').order('created_at', { ascending: false }).limit(5000);
   if (error) {
     const missing = /relation|does not exist|schema cache/i.test(error.message);
-    return show('msg', missing ? 'جدول المشتركين غير موجود: شغّل ملف subscribers.sql في Supabase أولاً.' : 'تعذر التحميل: ' + error.message);
+    throw new Error(missing ? 'جدول المشتركين غير موجود: شغّل ملف subscribers.sql في Supabase أولاً.' : 'تعذر التحميل: ' + error.message);
   }
-  rows = data;
   const st = await db.from('monitor_state').select('ccr_last_ping').eq('id', 1).maybeSingle();
-  state = st.error ? null : st.data;
+  if (st.error) throw new Error('تعذر التحميل: ' + st.error.message);
+  rows = data;
+  state = st.data;
   render();
 }
 
@@ -134,6 +112,7 @@ function expBadge(r) {
 function render() {
   const q = $('q').value.trim().toLowerCase();
   const f = $('fStatus').value, sort = $('fSort').value;
+  sortedAt = Date.now();
   const dl = (r) => daysLeft(r.expires_on);
   const match = {
     '': () => true, on: (r) => eff(r) === true, off: (r) => eff(r) === false,
@@ -150,7 +129,8 @@ function render() {
     : (dl(a) ?? 1e9) - (dl(b) ?? 1e9));
 
   $('stale').classList.toggle('hidden', !isStale());
-  $('stale').textContent = `⏸ المراقبة متوقفة${state?.ccr_last_ping ? ' — آخر نبضة ' + ago(state.ccr_last_ping) : ''}. حالة الاتصال والـ IP غير محدّثة.`;
+  $('stale').textContent = stale(state?.ccr_last_ping) ? `⏸ المراقبة متوقفة${state?.ccr_last_ping ? '، آخر نبضة ' + ago(state.ccr_last_ping) : ''}. حالة الاتصال والـ IP غير محدّثة.`
+    : `⏸ فحص المشتركين متأخر رغم أن الـ CCR متصل، آخر فحص ${ago(lastCheck())}. حالة الاتصال والـ IP غير محدّثة.`;
   $('sTotal').textContent = rows.length;
   $('sOn').textContent = rows.filter((r) => eff(r) === true).length;
   $('sOff').textContent = rows.filter((r) => eff(r) === false).length;
@@ -206,7 +186,7 @@ $('form').addEventListener('submit', async (e) => {
   const res = editingId ? await db.from('pppoe_subs').update(rec).eq('id', editingId) : await db.from('pppoe_subs').insert({ ...rec, username: user });
   $('saveBtn').disabled = false;
   if (res.error) return ($('dErr').textContent = res.error.code === '23505' ? 'هذا اليوزرنيم مسجّل مسبقاً' : 'تعذر الحفظ: ' + res.error.message);
-  $('dlg').close(); toast('تم الحفظ'); await load();
+  $('dlg').close(); toast('تم الحفظ'); await AutoRefresh.now();
 });
 $('cancelBtn').onclick = () => $('dlg').close();
 $('addBtn').onclick = () => openForm(null);
@@ -228,13 +208,11 @@ $('list').addEventListener('click', async (e) => {
     if (error) return toast('تعذر التجديد: ' + error.message);
     toast('تم التجديد حتى ' + fmtDate(addDays(base, 30)));
   }
-  await load();
+  await AutoRefresh.now();
 });
-setInterval(() => { if (!document.hidden && !$('main').classList.contains('hidden') && !$('dlg').open) load(); }, 120000); // كل دقيقتين وليس والتبويب مخفي
-setInterval(pollLive, 3000);
 document.addEventListener('click', (e) => { // اضغط اسماً من «الأعلى استخداماً الآن» لتصفية البطاقة
   const a = e.target.closest('a[data-q]');
   if (!a) return;
   e.preventDefault(); $('q').value = a.dataset.q; render();
 });
-start().then(pollLive);
+start();
