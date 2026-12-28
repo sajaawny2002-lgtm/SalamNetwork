@@ -15,6 +15,7 @@ const ROLE_KEY = 'networkSalesRole_v1';
 const PERM_DEFS = [
   { key: 'operations', label: 'تسجيل عمليات البيع وإضافة موزعين', def: 'add', opts: [['none', 'بدون'], ['add', 'مسموح']] },
   { key: 'routers', label: 'الراوترات', def: 'edit', opts: [['none', 'بدون'], ['view', 'عرض فقط'], ['edit', 'عرض وإضافة وتعديل وحذف']] },
+  { key: 'health', label: 'صحة الشبكة (خط الإنترنت والـ CCR والمنافذ)', def: 'view', opts: [['none', 'بدون'], ['view', 'عرض']] },
   { key: 'hotspot', label: 'مستخدمو الهوتسبوت', def: 'view', opts: [['none', 'بدون'], ['view', 'عرض']] },
   { key: 'pppoe', label: 'اشتراكات PPPoE', def: 'edit', opts: [['none', 'بدون'], ['view', 'عرض فقط'], ['edit', 'عرض وتعديل وحذف']] },
   { key: 'alerts', label: 'التنبيهات', def: 'view', opts: [['none', 'بدون'], ['view', 'عرض']] },
@@ -1026,6 +1027,7 @@ document.addEventListener('click', (e) => {
   else if (action === 'delete') deleteRecord(table, id);
   else if (action === 'user-role') userAction('role', id, newRole);
   else if (action === 'user-perms') openPermsDialog(id);
+  else if (action === 'my-pass') SideNav.account();
   else if (action === 'user-reset') userAction('reset', id);
   else if (action === 'user-delete') userAction('delete', id);
 });
@@ -1323,7 +1325,7 @@ function renderUsers() {
     const other = u.role === 'owner' ? 'employee' : 'owner';
     const otherLabel = u.role === 'owner' ? 'جعله موظفاً' : 'جعله مديراً';
     const actions = self
-      ? '<span class="text-slate-500">حسابك الحالي</span>'
+      ? '<span class="text-slate-500">حسابك الحالي</span> <button type="button" class="btn-sm" data-action="my-pass">تغيير كلمة المرور</button>'
       : `<button type="button" class="btn-sm" data-action="user-role" data-id="${esc(u.id)}" data-role="${other}">${otherLabel}</button>
          ${u.role === 'employee' ? `<button type="button" class="btn-sm" data-action="user-perms" data-id="${esc(u.id)}">الصلاحيات</button>` : ''}
          <button type="button" class="btn-sm" data-action="user-reset" data-id="${esc(u.id)}">كلمة مرور جديدة</button>
@@ -1362,11 +1364,10 @@ async function userAction(kind, id, newRole) {
       if (!confirm(`تغيير صلاحية ${u.email} إلى ${newRole === 'owner' ? 'مدير (صلاحيات كاملة)' : 'موظف'}؟`)) return;
       await usersApi('set_role', { user_id: id, role: newRole });
     } else if (kind === 'reset') {
-      const pw = prompt(`أدخل كلمة مرور جديدة لـ ${u.email} (8 أحرف على الأقل):`);
-      if (pw === null) return;
-      if (pw.length < 8) { toast('كلمة المرور قصيرة (8 أحرف على الأقل).', true); return; }
-      await usersApi('reset_password', { user_id: id, password: pw });
-      toast('تم تغيير كلمة المرور. سلّمها للمستخدم بشكل آمن.');
+      $('resetUser').textContent = u.email;
+      $('resetPass').value = generatePassword();
+      $('resetDlg').dataset.id = id;
+      $('resetDlg').showModal();
       return;
     } else if (kind === 'delete') {
       if (!confirm(`حذف المستخدم ${u.email} نهائياً؟ لن يستطيع الدخول بعد الآن.`)) return;
@@ -1403,6 +1404,24 @@ $('permsForm').addEventListener('submit', async (e) => {
   } finally {
     $('permsSave').disabled = false;
   }
+});
+// المدير يعيّن كلمة مرور جديدة لأي مستخدم
+$('resetCancel').addEventListener('click', () => $('resetDlg').close());
+$('resetDlg').addEventListener('close', () => { $('resetPass').value = ''; });
+$('resetGen').addEventListener('click', () => { $('resetPass').value = generatePassword(); });
+$('resetCopy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('resetPass').value); toast('نُسخت كلمة المرور.'); } catch (_) { $('resetPass').select(); toast('تعذر النسخ التلقائي، انسخها يدوياً.', true); }
+});
+$('resetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const password = $('resetPass').value;
+  if (password.length < 8) { toast('كلمة المرور قصيرة (8 أحرف على الأقل).', true); return; }
+  $('resetSave').disabled = true;
+  try {
+    await usersApi('reset_password', { user_id: $('resetDlg').dataset.id, password });
+    toast(`تغيّرت كلمة مرور ${$('resetUser').textContent}. سلّمها له بشكل آمن.`);
+    $('resetDlg').close();
+  } catch (err) { toast(friendlyUsersError(err), true); } finally { $('resetSave').disabled = false; }
 });
 function togglePermGrid() { $('newUserPermsBox').classList.toggle('hidden', $('newUserRole').value !== 'employee'); }
 $('newUserRole').addEventListener('change', togglePermGrid);
@@ -1523,11 +1542,11 @@ async function refreshNet() {
       may('routers') ? get(db.from('routers').select('online,last_seen,down_alerted').limit(2000)) : null,
       may('hotspot') ? get(db.from('hotspot_stats').select('taken_at,total').order('taken_at', { ascending: false }).limit(1)) : null,
       may('pppoe') ? get(db.from('pppoe_subs').select('online').limit(5000)) : null,
-      may('routers') ? get(db.from('net_state').select('taken_at,data').eq('id', 1).maybeSingle()) : null
+      may('health') ? get(db.from('net_state').select('taken_at,data').eq('id', 1).maybeSingle()) : null
     ]);
     const tile = (href, label, value, note, cls = '') => `<a class="net-t ${cls}" href="${href}"><span>${label}</span><b>${value}</b><small>${note}</small></a>`;
     const out = [], ping = !old(st?.ccr_last_ping);
-    if (st) out.push(ping ? tile(may('routers') ? 'health.html' : 'pppoe.html', 'الـ CCR', 'متصل', 'المراقبة تعمل', 'ok') : tile(may('routers') ? 'health.html' : 'pppoe.html', 'الـ CCR', 'لا نبضات', 'البيانات قديمة، تأكد من برنامج المراقبة', 'bad'));
+    if (st) out.push(ping ? tile(may('health') ? 'health.html' : may('routers') ? 'routers.html' : 'pppoe.html', 'الـ CCR', 'متصل', 'المراقبة تعمل', 'ok') : tile(may('health') ? 'health.html' : may('routers') ? 'routers.html' : 'pppoe.html', 'الـ CCR', 'لا نبضات', 'البيانات قديمة، تأكد من برنامج المراقبة', 'bad'));
     if (net && Date.now() - new Date(net.taken_at) < 6 * 60000) {
       const t = ['1.1.1.1', '8.8.8.8'].map((k) => net.data.ping?.[k]?.loss).filter((x) => x != null), loss = t.length ? Math.min(...t) : null;
       const b = net.data.wan?.rx_bps;

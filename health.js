@@ -26,7 +26,7 @@ async function start() {
   if (error && /perms/.test(error.message)) ({ data: role, error } = await db.from('user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle()); // قبل permissions.sql
   if (error) { AutoRefresh.retry(start); return show('msg', 'تعذر التحقق من الصلاحية: ' + error.message + ' (ستُعاد المحاولة تلقائياً)'); }
   if (!['owner', 'employee'].includes(role?.role)) return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
-  const lvl = role.role === 'owner' ? 'owner' : (role.perms?.routers ?? 'edit');
+  const lvl = role.role === 'owner' ? 'owner' : (role.perms?.health ?? 'view');
   if (lvl === 'none') return show('msg', 'ليس لديك صلاحية لهذه الصفحة.');
   canEdit = lvl === 'owner' || lvl === 'edit';
   await AutoRefresh.start({ db, show, load, source: () => ({ label: 'آخر قراءة للـ CCR', ts: cur?.taken_at }), onFirst: render });

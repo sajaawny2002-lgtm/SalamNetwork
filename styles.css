@@ -412,3 +412,4 @@ html { -webkit-tap-highlight-color: transparent; }
 .app-main > * { margin: 0 !important; }
 .app-main > .page-section.grid { display: grid; }
 @media (max-width: 1023px) { #logoutBtn { display: none; } }
+#newUserPerms label { margin-top: 10px; }

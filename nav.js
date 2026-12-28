@@ -19,6 +19,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/>',
     moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
     out: '<path d="M10 4H5v16h5M14 8l-4 4 4 4M10 12h10"/>',
+    key: '<circle cx="8" cy="15.5" r="4.5"/><path d="m11.3 12.2 8.2-8.2M16 7.5l3 3"/>',
     theme: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor"/>'
   };
   const svg = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -27,7 +28,7 @@
     { t: 'المتابعة', items: [
       { sec: 'overview', label: 'الرئيسية', title: 'نظرة عامة', icon: 'home', owner: true },
       { href: 'alerts.html', label: 'التنبيهات', icon: 'bell', perm: 'alerts', badge: true },
-      { href: 'health.html', label: 'صحة الشبكة', icon: 'pulse', perm: 'routers' },
+      { href: 'health.html', label: 'صحة الشبكة', icon: 'pulse', perm: 'health' },
       { href: 'routers.html', label: 'الراوترات', icon: 'router', perm: 'routers' },
       { href: 'hotspot.html', label: 'الهوتسبوت', icon: 'wifi', perm: 'hotspot' },
       { href: 'pppoe.html', label: 'اشتراكات PPPoE', short: 'PPPoE', icon: 'globe', perm: 'pppoe' }] },
@@ -40,7 +41,7 @@
       { sec: 'logs', label: 'السجلات والنسخ الاحتياطي', icon: 'log', owner: true },
       { sec: 'users', label: 'المستخدمون والصلاحيات', icon: 'users', owner: true }] }
   ];
-  const DEF = { routers: 'edit', hotspot: 'view', pppoe: 'edit', tasks: 'own', alerts: 'view' };
+  const DEF = { routers: 'edit', hotspot: 'view', pppoe: 'edit', tasks: 'own', alerts: 'view', health: 'view' };
   const here = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
   const isIndex = here === 'index.html' || !/\.html$/.test(here);
   const root = document.documentElement;
@@ -96,7 +97,7 @@
     const c = roleInfo();
     side.innerHTML = `<a class="brand" href="index.html"><img src="icons/icon-192.png" alt="" /><span>إدارة الشبكة<small>المتابعة والمبيعات</small></span></a>`
       + GROUPS.map((g) => { const l = g.items.filter((i) => can(i, c)); return l.length ? `<nav class="navgrp" aria-label="${g.t}"><span>${g.t}</span>${l.map((i) => link(i, c)).join('')}</nav>` : ''; }).join('')
-      + `<div class="side-foot"><button type="button" class="nav-item" id="themeBtn">${svg('theme')}<span class="lbl"></span></button>${isIndex ? `<button type="button" class="nav-item" id="outBtn">${svg('out')}<span class="lbl">تسجيل الخروج</span></button>` : ''}</div>`;
+      + `<div class="side-foot"><button type="button" class="nav-item" id="acctBtn">${svg('key')}<span class="lbl">تغيير كلمة المرور</span></button><button type="button" class="nav-item" id="themeBtn">${svg('theme')}<span class="lbl"></span></button>${isIndex ? `<button type="button" class="nav-item" id="outBtn">${svg('out')}<span class="lbl">تسجيل الخروج</span></button>` : ''}</div>`;
     const all = GROUPS.flatMap((g) => g.items).filter((i) => can(i, c));
     const order = ['overview', 'operations', 'alerts.html', 'routers.html', 'hotspot.html', 'pppoe.html', 'tasks.html'];
     const main = order.map((k) => all.find((i) => (i.sec || i.href) === k)).filter((i) => i && !(i.sec === 'operations' && c.role === 'owner')).slice(0, 4);
@@ -123,12 +124,59 @@
   themeTop.onclick = flipTheme;
   side.addEventListener('click', (e) => {
     if (e.target.closest('#themeBtn')) return flipTheme();
+    if (e.target.closest('#acctBtn')) { open(false); return openAccount(); }
     if (e.target.closest('#outBtn')) { open(false); return document.getElementById('logoutBtn').click(); }
     const b = e.target.closest('[data-section]');
     if (b) { window.switchSection(b.dataset.section); open(false); }
   });
   tabs.addEventListener('click', (e) => { if (e.target.closest('#moreBtn')) open(true); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
+
+  // كل مستخدم يغيّر كلمة مروره بنفسه: نتأكد من الحالية أولاً، ثم نغيّرها ونغلق جلساته على الأجهزة الأخرى
+  const PASS = [['acOld', 'كلمة المرور الحالية', 'current-password'], ['acNew', 'كلمة المرور الجديدة (8 أحرف على الأقل)', 'new-password'], ['acRep', 'تكرار كلمة المرور الجديدة', 'new-password']];
+  async function openAccount() {
+    const c = typeof db === 'undefined' ? null : db; // عميل Supabase الذي أنشأته الصفحة
+    const s = c && (await c.auth.getSession()).data.session;
+    if (!s) return alertBox('سجّل الدخول أولاً لتغيير كلمة المرور.');
+    const d = document.createElement('dialog');
+    d.className = 'acct';
+    d.innerHTML = `<form method="dialog"><h2>تغيير كلمة المرور</h2><p class="acct-mail" dir="ltr"></p>
+      <input type="email" autocomplete="username" hidden />
+      ${PASS.map(([id, l, a]) => `<label for="${id}">${l}</label><input id="${id}" type="password" dir="ltr" required autocomplete="${a}" />`).join('')}
+      <label class="acct-show"><input type="checkbox" /> إظهار كلمات المرور</label>
+      <p class="acct-err" role="alert"></p>
+      <div class="acct-acts"><button type="button" class="acct-x">إلغاء</button><button type="submit" class="acct-ok">حفظ</button></div></form>`;
+    document.body.append(d);
+    const q = (x) => d.querySelector(x), err = (t) => { q('.acct-err').textContent = t; };
+    q('.acct-mail').textContent = q('[type=email]').value = s.user.email || '';
+    q('[type=checkbox]').onchange = (e) => PASS.forEach(([id]) => { q('#' + id).type = e.target.checked ? 'text' : 'password'; });
+    q('.acct-x').onclick = () => d.close();
+    d.addEventListener('close', () => d.remove());
+    q('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const [old, nw, rep] = PASS.map(([id]) => q('#' + id).value);
+      if (nw.length < 8) return err('كلمة المرور الجديدة قصيرة، المطلوب 8 أحرف على الأقل.');
+      if (nw !== rep) return err('كلمتا المرور الجديدتان غير متطابقتين.');
+      if (nw === old) return err('كلمة المرور الجديدة مطابقة للحالية.');
+      const ok = q('.acct-ok'); ok.disabled = true; err('');
+      const why = (x) => (/fetch|network|timeout/i.test(x.name + x.message) ? 'تعذر الاتصال، تحقق من الإنترنت وحاول مجدداً.' : /rate|too many/i.test(x.message) ? 'محاولات كثيرة، انتظر دقائق ثم حاول.' : '');
+      try {
+        let r = await c.auth.signInWithPassword({ email: s.user.email, password: old });
+        if (r.error) return err(why(r.error) || 'كلمة المرور الحالية غير صحيحة.');
+        r = await c.auth.updateUser({ password: nw });
+        if (r.error) return err(why(r.error) || (/weak|pwned|character/i.test(r.error.message) ? 'كلمة المرور ضعيفة أو معروفة، اختر غيرها.' : 'لم تتغير كلمة المرور: ' + r.error.message));
+        const o = await c.auth.signOut({ scope: 'others' }).catch((x) => ({ error: x }));
+        d.close();
+        alertBox(o.error ? 'تغيّرت كلمة المرور.' : 'تغيّرت كلمة المرور، وعلى أجهزتك الأخرى تسجيل الدخول من جديد.');
+      } catch (x) { err(why(x) || 'لم تتغير كلمة المرور: ' + x.message); } finally { ok.disabled = false; }
+    });
+    d.showModal();
+  }
+  function alertBox(t) {
+    const el = document.createElement('div');
+    el.className = 'acct-note'; el.setAttribute('role', 'status'); el.textContent = t;
+    document.body.append(el); setTimeout(() => el.remove(), 5000);
+  }
 
   if (store('sideCollapsed') === '1') document.body.classList.add('side-collapsed');
   const btn = document.createElement('button');
@@ -139,7 +187,7 @@
   render();
 
   window.SideNav = {
-    render, greeting,
+    render, greeting, account: openAccount,
     badge(n) { count = n || 0; document.querySelectorAll('.nb').forEach((el) => { el.textContent = count > 99 ? '99+' : count; el.classList.toggle('hidden', !count); }); },
     section(name) { tabs.querySelectorAll('[data-tab]').forEach((a) => a.classList.toggle('on', a.dataset.tab === name)); },
     // عدد التنبيهات غير المقروءة بجانب «التنبيهات»

@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="ui.css?v=17" />
-  <link rel="stylesheet" href="styles.css?v=17" />
+  <link rel="stylesheet" href="ui.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=18" />
   <script>document.documentElement.dataset.theme=(()=>{try{return localStorage.getItem('uiTheme')}catch(_){}})()||'light'</script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
 </head>
@@ -494,19 +494,36 @@
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-<dialog id="permsDlg" class="panel-card p-5" style="max-width:420px;width:calc(100vw - 24px);color:inherit">
+<dialog id="permsDlg" class="acct">
   <form id="permsForm" method="dialog">
-    <h2 class="font-bold text-sm">صلاحيات الموظف</h2>
-    <div id="permsUser" class="text-xs text-slate-400 font-mono" dir="ltr"></div>
+    <h2>صلاحيات الموظف</h2>
+    <p id="permsUser" class="acct-mail" dir="ltr"></p>
     <div id="permsGrid"></div>
-    <div class="flex gap-2 justify-end mt-4">
-      <button type="button" id="permsCancel" class="btn-secondary px-4 py-2 rounded-xl text-xs">إلغاء</button>
-      <button type="submit" id="permsSave" class="bg-sky-600 px-4 py-2 rounded-xl text-xs font-bold">حفظ</button>
+    <div class="acct-acts" style="margin-top:16px">
+      <button type="button" id="permsCancel">إلغاء</button>
+      <button type="submit" id="permsSave" class="acct-ok">حفظ</button>
     </div>
   </form>
 </dialog>
-  <script src="auth-guard.js?v=17"></script>
-  <script src="nav.js?v=17"></script>
-  <script src="app.js?v=17"></script>
+<dialog id="resetDlg" class="acct">
+  <form id="resetForm" method="dialog">
+    <h2>كلمة مرور جديدة للمستخدم</h2>
+    <p id="resetUser" class="acct-mail" dir="ltr"></p>
+    <label for="resetPass">كلمة المرور (8 أحرف على الأقل)</label>
+    <input type="text" id="resetPass" required minlength="8" autocomplete="off" dir="ltr" />
+    <div class="acct-acts" style="justify-content:flex-start">
+      <button type="button" id="resetGen">توليد غيرها</button>
+      <button type="button" id="resetCopy">نسخ</button>
+    </div>
+    <p class="acct-mail" style="margin-top:10px">انسخها قبل الحفظ، فلن تظهر لك بعده. يستطيع المستخدم تغييرها بنفسه من القائمة.</p>
+    <div class="acct-acts" style="margin-top:16px">
+      <button type="button" id="resetCancel">إلغاء</button>
+      <button type="submit" id="resetSave" class="acct-ok">حفظ</button>
+    </div>
+  </form>
+</dialog>
+  <script src="auth-guard.js?v=18"></script>
+  <script src="nav.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>
