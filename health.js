@@ -41,12 +41,12 @@ $('login').addEventListener('submit', async (e) => {
 });
 
 const RANGES = [{ h: 24, t: 'آخر 24 ساعة' }, { h: 168, t: 'آخر 7 أيام' }, { h: 6, t: 'آخر 6 ساعات' }];
-const HCOLS = 'taken_at,cpu,cpu_temp,mem_pct,rx_bps,tx_bps,loss,rtt';
+const HCOLS = 'taken_at,cpu,cpu_temp,mem_pct,rx_bps,tx_bps,loss,rtt,bcast';
 let ri = 0, series = [], loadedRange = -1, cur = null, onIface = null;
 const fmtRate = (b) => (b == null ? '—' : !b ? '0' : b >= 1e9 ? (b / 1e9).toFixed(2) + ' Gbps' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' Mbps' : (b / 1e3).toFixed(0) + ' Kbps');
 const METRICS = {
   rx_bps: ['سرعة التحميل', fmtRate], tx_bps: ['سرعة الرفع', fmtRate], loss: ['الفقد في خط الإنترنت', (v) => Math.round(v) + '%', 100],
-  rtt: ['زمن الاستجابة', (v) => Math.round(v) + ' ms', 20], cpu: ['استهلاك معالج الـ CCR', (v) => Math.round(v) + '%', 100], cpu_temp: ['حرارة معالج الـ CCR', (v) => Math.round(v) + '°', 100]
+  rtt: ['زمن الاستجابة', (v) => Math.round(v) + ' ms', 20], bcast: ['رسائل البث في الثانية، أعلى منفذ', (v) => String(Math.round(v)), 100], cpu: ['استهلاك معالج الـ CCR', (v) => Math.round(v) + '%', 100], cpu_temp: ['حرارة معالج الـ CCR', (v) => Math.round(v) + '°', 100]
 };
 const upText = (s) => { // 1w2d3h4m5s
   const g = (u) => Number((String(s || '').match(new RegExp('(\\d+)' + u)) || [])[1] || 0);
@@ -125,7 +125,9 @@ function portCard(p, d, st, old) {
   const q = st.ports?.[p.name] || {}, wan = p.name === (d.wan?.parent || d.wan?.iface), chk = st.chk || {};
   const flaps = (q.flaps || []).filter((t) => Date.now() - t < 864e5).length, r = onIface?.[p.name];
   const err = (p.fcs || 0) + (p.align || 0);
-  const [cls, label] = old ? ['', 'غير مؤكد'] : p.disabled ? ['', 'معطّل'] : p.up ? ['ok', 'يعمل'] : q.known ? ['fault', 'مقطوع'] : ['', 'غير مستخدم'];
+  const loop = chk['loop:' + p.name]?.on || Object.entries(chk).some(([k, v]) => k.startsWith('loopx:') && v.on && k.slice(6).split('|').includes(p.name));
+  const bc = p.rx_bcast_ps == null || wan ? null : Math.round(p.rx_bcast_ps + (p.rx_mcast_ps || 0));
+  const [cls, label] = old ? ['', 'غير مؤكد'] : loop ? ['fault', 'اشتباه لوب'] : p.disabled ? ['', 'معطّل'] : p.up ? ['ok', 'يعمل'] : q.known ? ['fault', 'مقطوع'] : ['', 'غير مستخدم'];
   const row = (k, v, c = '') => `<div class="row"><span>${k}</span><span class="${c}"><bdi>${v}</bdi></span></div>`;
   return `<article class="card port${p.up ? '' : ' off'}"><div class="row"><h3 class="ip">${esc(p.name)}</h3><span class="badge ${cls}">${label}</span></div>
     ${wan ? '<div class="note">خط الإنترنت يدخل من هنا</div>' : ''}
@@ -133,6 +135,7 @@ function portCard(p, d, st, old) {
     ${r ? row('الراوترات عليه', `${r.on} من ${r.n} متصل`) : ''}
     ${p.up || q.known ? row('مرات الفصل (24 ساعة)', flaps || 'لا يوجد', flaps ? 'off-txt' : '') : ''}
     ${p.up && (p.fcs != null || p.align != null) ? row('أخطاء الكابل', err ? err.toLocaleString('en') : 'لا يوجد', chk['err:' + p.name]?.on ? 'off-txt' : '') : ''}
+    ${p.up && bc != null ? row('رسائل البث', `${bc} في الثانية`, loop ? 'off-txt' : '') : ''}
     ${p.sfp_rx_dbm != null ? row('إشارة الألياف المستقبَلة', p.sfp_rx_dbm.toFixed(1) + ' dBm') : ''}</article>`;
 }
 
@@ -160,6 +163,11 @@ function render() {
     + Object.entries(d.psu || {}).map(([k, v]) => tile('مزوّد الطاقة ' + esc(k.slice(3)), v === 'ok' ? 'سليم' : 'لا يعمل', c(v === 'ok' ? 'ok' : 'warn'))).join('');
   const ports = d.ports || [];
   $('portSum').textContent = ports.length && !old ? `(${ports.filter((p) => p.up).length} تعمل من ${ports.length})` : '';
+  // فحص اللوب: سيل رسائل بث على منفذ، أو أجهزة تظهر على منفذين، أو رسالة من المايكروتك نفسه
+  const lp = Object.entries(st.chk || {}).filter(([k, v]) => /^loop/.test(k) && v.on), read = ports.some((p) => p.rx_bcast_ps != null);
+  $('loop').innerHTML = old || !ports.length ? '' : lp.length ? `<div class="grp crit"><h3>اشتباه لوب في الشبكة</h3><ul>${iss.filter((x) => /لوب/.test(x.text)).map((x) => `<li>${esc(x.text)}</li>`).join('')}</ul>
+      <p class="note" style="margin:6px 0 0">افصل الكابلات الخارجة من السويتش على هذا المنفذ واحداً واحداً. الكابل الذي تهدأ بعده رسائل البث هو سبب اللوب، أو خلفه جهاز معطّل يغرق الشبكة.</p></div>`
+    : read ? '<div class="good">لا علامات لوب على أي منفذ</div>' : '<div class="note" style="margin-bottom:12px">فحص اللوب يبدأ مع القراءة القادمة.</div>';
   $('list').innerHTML = [...ports].sort((a, b) => b.up - a.up || a.name.localeCompare(b.name, 'en', { numeric: true })).map((p) => portCard(p, d, st, old)).join('') || '<div class="empty" style="grid-column:1/-1">لا توجد بيانات للمنافذ بعد.</div>';
   drawChart();
 }

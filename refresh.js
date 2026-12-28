@@ -26,7 +26,7 @@
       const [kind, p] = k.split(':');
       const since = c.since ? '، منذ ' + new Date(c.since).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit' }) : '';
       const t = { cpu: ['crit', 'معالج الـ CCR مضغوط'], temp: ['crit', 'حرارة الـ CCR مرتفعة'], line_down: ['crit', 'خط الإنترنت مقطوع'], line_loss: ['warn', 'فقد في خط الإنترنت'], line_slow: ['warn', 'استجابة الإنترنت بطيئة'],
-        port: ['crit', `المنفذ ${p} مقطوع`], rate: ['warn', `سرعة المنفذ ${p} انخفضت`], err: ['warn', `أخطاء متزايدة على المنفذ ${p}`] }[kind];
+        port: ['crit', `المنفذ ${p} مقطوع`], rate: ['warn', `سرعة المنفذ ${p} انخفضت`], err: ['warn', `أخطاء متزايدة على المنفذ ${p}`], loop: ['crit', `اشتباه لوب على المنفذ ${p}`], loopx: ['crit', `اشتباه لوب بين المنفذين ${(p || '').replace('|', ' و')}`] }[kind];
       if (t) out.push({ sev: t[0], text: t[1] + since });
     }
     for (const [k, v] of Object.entries(d.psu || {})) if (v && v !== 'ok') out.push({ sev: 'warn', text: `مزوّد الطاقة ${k.slice(3)} في الـ CCR لا يعمل أو غير موصول بالكهرباء` });
