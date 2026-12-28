@@ -2,29 +2,31 @@
 
 // Service worker: يخزّن ملفات التطبيق ليفتح بسرعة وحتى مع ضعف الإنترنت.
 // طلبات Supabase (البيانات وتسجيل الدخول) لا تُخزَّن أبداً وتمر دائماً عبر الشبكة.
-// عند تعديل ملفات التطبيق: غيّر VERSION ليُحدَّث التخزين المؤقت.
-const VERSION = 'v15';
+// عند تعديل ملفات التطبيق: غيّر VERSION هنا، وغيّر ?v= بنفس الرقم في كل صفحات HTML.
+// الرقم في الرابط يمنع خلط صفحة جديدة مع ملفات قديمة محفوظة في المتصفح.
+const VERSION = 'v16';
 const CACHE = `network-dashboard-${VERSION}`;
+const Q = '?v=' + VERSION.slice(1);
 const CORE = [
   './',
   'index.html',
-  'styles.css',
-  'ui.css',
-  'pages.css',
-  'app.js',
+  'styles.css' + Q,
+  'ui.css' + Q,
+  'pages.css' + Q,
+  'app.js' + Q,
   'routers.html',
-  'routers.js',
+  'routers.js' + Q,
   'tasks.html',
-  'tasks.js',
-  'nav.js',
-  'auth-guard.js',
-  'refresh.js',
+  'tasks.js' + Q,
+  'nav.js' + Q,
+  'auth-guard.js' + Q,
+  'refresh.js' + Q,
   'alerts.html',
-  'alerts.js',
+  'alerts.js' + Q,
   'hotspot.html',
-  'hotspot.js',
+  'hotspot.js' + Q,
   'pppoe.html',
-  'pppoe.js',
+  'pppoe.js' + Q,
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png'
@@ -34,7 +36,7 @@ const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4'
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(CORE);
+    await cache.addAll(CORE.map((u) => new Request(u, { cache: 'reload' }))); // من الخادم مباشرة، لا من ذاكرة المتصفح
     await cache.add(SUPABASE_LIB).catch(() => { /* لا نفشل التثبيت إن تعذر الوصول للـ CDN */ });
     await self.skipWaiting();
   })());
@@ -54,7 +56,7 @@ async function staleWhileRevalidate(event, fallbackKey) {
   const req = event.request;
   const cached = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
 
-  const network = fetch(req)
+  const network = fetch(req.mode === 'navigate' ? new Request(req.url, { cache: 'no-cache' }) : req)
     .then((res) => {
       if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
       return res;
