@@ -69,11 +69,11 @@ function render() {
       <div class="row"><h3 class="${r.status === 'done' ? 'title-done' : ''}">${esc(r.title)}</h3><span class="badge ${esc(r.priority)}">${PRI[r.priority] || ''}</span></div>
       ${r.details ? `<div class="note">${esc(r.details)}</div>` : ''}
       <div class="row"><span>الحالة</span><span class="badge ${esc(r.status)}">${STAT[r.status] || ''}</span></div>
-      ${r.due_date ? `<div class="row"><span>⏰ الموعد</span><span style="${isLate(r) ? 'color:var(--warn)' : ''}">${fmtDate(r.due_date)}${isLate(r) ? ' (متأخرة)' : ''}</span></div>` : ''}
-      <div class="who">${isOwner ? '👤 ' + esc(r.created_by_email) + ' · ' : ''}أُضيفت ${fmtDate(r.created_at)}${r.done_at ? ' · أُنجزت ' + fmtDate(r.done_at) : ''}</div>
+      ${r.due_date ? `<div class="row"><span>الموعد</span><span style="${isLate(r) ? 'color:var(--warn)' : ''}">${fmtDate(r.due_date)}${isLate(r) ? ' (متأخرة)' : ''}</span></div>` : ''}
+      <div class="who">${isOwner ? esc(r.created_by_email) + ' · ' : ''}أُضيفت ${fmtDate(r.created_at)}${r.done_at ? ' · أُنجزت ' + fmtDate(r.done_at) : ''}</div>
       <div class="acts">
-        ${r.status === 'todo' ? `<button class="btn sm" data-act="doing" data-id="${esc(r.id)}">▶ بدء</button>` : ''}
-        ${r.status !== 'done' ? `<button class="btn sm" data-act="done" data-id="${esc(r.id)}">✔ تم</button>` : `<button class="btn sm sec" data-act="todo" data-id="${esc(r.id)}">↺ إعادة فتح</button>`}
+        ${r.status === 'todo' ? `<button class="btn sm" data-act="doing" data-id="${esc(r.id)}">بدء</button>` : ''}
+        ${r.status !== 'done' ? `<button class="btn sm" data-act="done" data-id="${esc(r.id)}">تم</button>` : `<button class="btn sm sec" data-act="todo" data-id="${esc(r.id)}">إعادة فتح</button>`}
         <button class="btn sm sec" data-act="edit" data-id="${esc(r.id)}">تعديل</button>
         <button class="btn sm danger" data-act="del" data-id="${esc(r.id)}">حذف</button>
       </div></article>`).join('')

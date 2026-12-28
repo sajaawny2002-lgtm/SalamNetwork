@@ -7,19 +7,18 @@ const SUPABASE_URL = 'https://tyxtqffbkkrpxrwnxdtw.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_IxoQjEBELdRVYjtrETHX0Q_zOtKZ8B9';
 
 const STORAGE_KEY = 'networkSalesDashboard_v36';
-const SIDEBAR_STATE_KEY = 'networkDashboardSidebarCollapsed_v2';
 const SAFETY_KEY = 'networkSalesSafetySnapshot_v1';
 // رابط دالة إدارة المستخدمين في Supabase: آخر جزء من رابطها (…/functions/v1/<هذا>). ليس بالضرورة اسمها.
 const USERS_FUNCTION = 'super-function';
 const ROLE_KEY = 'networkSalesRole_v1';
 // تعريف الصلاحيات التفصيلية (تُفرض فعلياً في قاعدة البيانات عبر permissions.sql)
 const PERM_DEFS = [
-  { key: 'operations', label: '➕ تسجيل عمليات البيع وإضافة موزعين', def: 'add', opts: [['none', 'بدون'], ['add', 'مسموح']] },
-  { key: 'routers', label: '📡 الراوترات', def: 'edit', opts: [['none', 'بدون'], ['view', 'عرض فقط'], ['edit', 'عرض وإضافة وتعديل وحذف']] },
-  { key: 'hotspot', label: '📶 مستخدمو الهوتسبوت', def: 'view', opts: [['none', 'بدون'], ['view', 'عرض']] },
-  { key: 'pppoe', label: '🌐 اشتراكات PPPoE', def: 'edit', opts: [['none', 'بدون'], ['view', 'عرض فقط'], ['edit', 'عرض وتعديل وحذف']] },
-  { key: 'alerts', label: '🔔 التنبيهات', def: 'view', opts: [['none', 'بدون'], ['view', 'عرض']] },
-  { key: 'tasks', label: '✅ المهام', def: 'own', opts: [['none', 'بدون'], ['own', 'مهامه هو فقط'], ['all', 'كل المهام (عرض وتعديل)']] }
+  { key: 'operations', label: 'تسجيل عمليات البيع وإضافة موزعين', def: 'add', opts: [['none', 'بدون'], ['add', 'مسموح']] },
+  { key: 'routers', label: 'الراوترات', def: 'edit', opts: [['none', 'بدون'], ['view', 'عرض فقط'], ['edit', 'عرض وإضافة وتعديل وحذف']] },
+  { key: 'hotspot', label: 'مستخدمو الهوتسبوت', def: 'view', opts: [['none', 'بدون'], ['view', 'عرض']] },
+  { key: 'pppoe', label: 'اشتراكات PPPoE', def: 'edit', opts: [['none', 'بدون'], ['view', 'عرض فقط'], ['edit', 'عرض وتعديل وحذف']] },
+  { key: 'alerts', label: 'التنبيهات', def: 'view', opts: [['none', 'بدون'], ['view', 'عرض']] },
+  { key: 'tasks', label: 'المهام', def: 'own', opts: [['none', 'بدون'], ['own', 'مهامه هو فقط'], ['all', 'كل المهام (عرض وتعديل)']] }
 ];
 let myPerms = {};
 const permOf = (k) => (role === 'owner' ? 'owner' : (myPerms[k] ?? PERM_DEFS.find((d) => d.key === k)?.def ?? 'none'));
@@ -74,13 +73,7 @@ function setSyncBadge(text, mode = 'local') {
   const badge = $('dbSyncBadge');
   if (!badge) return;
   badge.textContent = text;
-  const base = 'text-xs px-2 py-0.5 rounded-full whitespace-nowrap border ';
-  const styles = {
-    online: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    error: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
-    local: 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-  };
-  badge.className = base + (styles[mode] || styles.local);
+  badge.className = 'sync ' + mode;
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -344,7 +337,7 @@ async function doFlush() {
       persist();
     }
     lastSyncError = '';
-    setSyncBadge('متصل بـ Supabase', 'online');
+    setSyncBadge('متزامن', 'online');
     return true;
   } catch (err) {
     lastSyncError = errText(err);
@@ -412,7 +405,7 @@ async function syncFromSupabase(showToast = false) {
     if (role === 'employee') {
       await pullEmployeeData();
       persist();
-      setSyncBadge('متصل بـ Supabase', 'online');
+      setSyncBadge('متزامن', 'online');
       renderAll();
       if (showToast) toast('تم تحديث الباقات والمخزون.');
       return;
@@ -442,7 +435,7 @@ async function syncFromSupabase(showToast = false) {
 
     await syncSettings();
     persist();
-    setSyncBadge('متصل بـ Supabase', 'online');
+    setSyncBadge('متزامن', 'online');
     renderAll();
     if (showToast) toast('تمت مزامنة البيانات مع Supabase بنجاح.');
   } catch (err) {
@@ -510,58 +503,35 @@ async function replaceAllData(data, okMsg) {
 /* ════════════════════════════════════════════════════════════
    الشريط الجانبي والتنقل
    ════════════════════════════════════════════════════════════ */
-function isMobileViewport() { return window.innerWidth < 1024; }
-
-function readSavedCollapsed() {
-  try { return localStorage.getItem(SIDEBAR_STATE_KEY) === '1'; } catch (_) { return false; }
-}
-
-function setSidebarOpen(isOpen) {
-  const shell = $('appShell');
-  shell.classList.toggle('sidebar-collapsed', !isOpen);
-  $('appSidebar').toggleAttribute('inert', !isOpen);
-  $('toggleSidebarBtn').setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-  if (!isMobileViewport()) {
-    try { localStorage.setItem(SIDEBAR_STATE_KEY, isOpen ? '0' : '1'); } catch (_) { /* تجاهل */ }
-  }
-}
-
-function toggleSidebar() {
-  setSidebarOpen($('appShell').classList.contains('sidebar-collapsed'));
-}
-
-function syncSidebarForViewport() {
-  setSidebarOpen(isMobileViewport() ? false : !readSavedCollapsed());
-}
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && isMobileViewport() && !$('appShell').classList.contains('sidebar-collapsed')) {
-    setSidebarOpen(false);
-  }
-});
-
-window.addEventListener('resize', () => {
-  if (!isMobileViewport()) {
-    const collapsed = readSavedCollapsed();
-    $('appShell').classList.toggle('sidebar-collapsed', collapsed);
-    $('appSidebar').toggleAttribute('inert', collapsed);
-  }
-});
-
+const SECTION_SUB = {
+  overview: 'حالة الشبكة والمبيعات والأرباح', operations: 'تسجيل البيع والشراء والمصاريف', inventory: 'البطاقات المتاحة والديون المفتوحة',
+  catalog: 'الباقات ونقاط البيع وإعدادات المحاسبة', logs: 'كل العمليات المسجّلة، والتصدير والاستيراد', users: 'حسابات الموظفين وما يستطيعون فتحه'
+};
+const sectionBtn = (name) => document.querySelector(`.nav-item[data-section="${name}"]`);
 function switchSection(name) {
   document.querySelectorAll('.page-section').forEach((s) => s.classList.add('hidden'));
   document.querySelectorAll('.nav-item').forEach((b) => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
   const sec = $(`section-${name}`);
-  const btn = document.querySelector(`.nav-item[data-section="${name}"]`);
+  const btn = sectionBtn(name);
   if (sec) sec.classList.remove('hidden');
   if (btn) {
     btn.classList.add('active');
     btn.setAttribute('aria-current', 'page');
-    if (btn.dataset.title) $('currentSectionTitle').textContent = btn.dataset.title;
+    $('currentSectionTitle').textContent = btn.dataset.title;
+    $('currentSectionSub').textContent = SECTION_SUB[name] || '';
   }
+  // حالة الشبكة في الصفحة الأولى للمستخدم، وفلتر الفترة حيث يؤثر فعلاً
+  const first = name === (role === 'employee' ? 'operations' : 'overview');
+  $('hello').classList.toggle('hidden', !first);
+  $('netStrip').classList.toggle('away', !first);
+  $('periodBar').classList.toggle('hidden', !['overview', 'logs'].includes(name));
+  $('newOpBtn').classList.toggle('hidden', name === 'operations');
+  SideNav.section(name);
+  history.replaceState(null, '', '#' + name); // ليبقى القسم نفسه بعد إعادة التحميل، ولتعمل روابط الصفحات الأخرى
+  window.scrollTo(0, 0);
   if (name === 'users' && role === 'owner') loadUsers();
-  if (isMobileViewport()) setSidebarOpen(false);
 }
+window.addEventListener('hashchange', () => { const n = location.hash.slice(1); if (isAuthed && sectionBtn(n)) switchSection(n); });
 
 /* ════════════════════════════════════════════════════════════
    الفلترة حسب الفترة
@@ -975,7 +945,7 @@ function renderLogs() {
       <span class="${it.cls} font-semibold">${it.html}</span>
       <span class="log-actions">
         <span class="font-mono text-slate-400 whitespace-nowrap">${esc(it.date)}</span>
-        <button type="button" class="btn-icon" data-action="delete" data-table="${it.table}" data-id="${esc(it.id)}" aria-label="حذف السجل" title="حذف السجل">🗑️</button>
+        <button type="button" class="btn-icon" data-action="delete" data-table="${it.table}" data-id="${esc(it.id)}" aria-label="حذف السجل" title="حذف السجل">حذف</button>
       </span>
     </li>`).join('');
   if (visible.length > shown.length) {
@@ -1268,7 +1238,6 @@ async function resetAllData() {
    ════════════════════════════════════════════════════════════ */
 loadState();
 refreshSafetyButtonVisibility();
-syncSidebarForViewport();
 
 const today = todayISO();
 $('filterDayInput').value = today;
@@ -1329,7 +1298,7 @@ function generatePassword(len = 12) {
 
 function permLevelLabel(d, v) { return (d.opts.find((o) => o[0] === v) || [0, v])[1]; }
 function permSummary(perms) {
-  return PERM_DEFS.map((d) => `${d.label.replace(/^\S+\s/, '')}: ${permLevelLabel(d, (perms || {})[d.key] ?? d.def)}`).join(' • ');
+  return PERM_DEFS.map((d) => `${d.label}: ${permLevelLabel(d, (perms || {})[d.key] ?? d.def)}`).join(' • ');
 }
 function permGridHtml(prefix, perms) {
   return PERM_DEFS.map((d) => {
@@ -1520,41 +1489,57 @@ function applyRole() {
   const emp = role === 'employee';
   document.body.classList.toggle('role-employee', emp);
   $('recentPanel').classList.toggle('hidden', !emp);
-  const ops = document.querySelector('.nav-item[data-section="operations"]');
-  if (ops) {
-    ops.dataset.title = emp ? 'تسجيل عملية بيع' : 'العمليات (بيع / شراء / مصروف)';
-    ops.textContent = emp ? '➕ تسجيل عملية بيع' : '➕ العمليات (بيع / شراء / مصروف)';
-  }
-  // روابط الصفحات الخارجية: تُخفى إذا لا صلاحية عليها
-  document.querySelectorAll('a[data-perm]').forEach((a) => a.classList.toggle('hidden', permOf(a.dataset.perm) === 'none'));
+  SideNav.render(); // القائمة حسب الصلاحيات
   const noOps = emp && permOf('operations') === 'none';
-  const opsBtn = document.querySelector('.nav-item[data-section="operations"]');
-  if (opsBtn) opsBtn.classList.toggle('hidden', noOps);
   if (noOps) {
     document.querySelectorAll('.page-section').forEach((x) => x.classList.add('hidden'));
     $('currentSectionTitle').textContent = 'مرحباً';
     $('noOpsNote').classList.remove('hidden');
+    $('newOpBtn').classList.add('hidden');
+    refreshNet();
     return;
   }
   $('noOpsNote').classList.add('hidden');
-  switchSection(emp ? 'operations' : 'overview');
+  const want = location.hash.slice(1);
+  switchSection(sectionBtn(want) ? want : emp ? 'operations' : 'overview');
+  refreshNet();
 }
 
-// عدّاد التنبيهات غير المقروءة بجانب رابط «التنبيهات» (يُحدَّث كل دقيقة والصفحة ظاهرة)
-async function refreshAlertBadge() {
-  const el = $('alertBadge');
-  if (!db || !el || role === null || permOf('alerts') === 'none') return;
+// عدّاد التنبيهات غير المقروءة بجانب رابط «التنبيهات» (كل دقيقة والصفحة ظاهرة)
+function refreshAlertBadge() { if (db && role !== null) SideNav.refreshBadge(db); }
+
+// شريط «حالة الشبكة الآن» في الصفحة الأولى: كل مربع يفتح صفحته. لا نعرض رقماً على أنه حالي إلا إن كان الفحص خلال آخر 12 دقيقة.
+const NET_OLD_MIN = 12;
+let netBusy = false;
+async function refreshNet() {
+  if (!db || !isAuthed || document.hidden || netBusy) return;
+  netBusy = true;
+  const old = (t) => !t || Date.now() - new Date(t).getTime() > NET_OLD_MIN * 60000;
+  const get = async (q) => { try { const { data, error } = await q; return error ? null : data; } catch (_) { return null; } };
+  const may = (k) => permOf(k) !== 'none';
   try {
-    const st = await db.from('user_alert_state').select('seen_at').maybeSingle();
-    let q = db.from('alerts').select('id', { count: 'exact', head: true });
-    if (st.data?.seen_at) q = q.gt('created_at', st.data.seen_at);
-    const { count, error } = await q;
-    if (error) return;
-    el.textContent = count > 99 ? '99+' : String(count || '');
-    el.classList.toggle('hidden', !count);
-  } catch (_) { /* بدون جدول التنبيهات بعد */ }
+    const [st, rt, hs, pp] = await Promise.all([
+      may('routers') || may('pppoe') ? get(db.from('monitor_state').select('ccr_last_ping,last_scan_at').eq('id', 1).maybeSingle()) : null,
+      may('routers') ? get(db.from('routers').select('online,last_seen,down_alerted').limit(2000)) : null,
+      may('hotspot') ? get(db.from('hotspot_stats').select('taken_at,total').order('taken_at', { ascending: false }).limit(1)) : null,
+      may('pppoe') ? get(db.from('pppoe_subs').select('online').limit(5000)) : null
+    ]);
+    const tile = (href, label, value, note, cls = '') => `<a class="net-t ${cls}" href="${href}"><span>${label}</span><b>${value}</b><small>${note}</small></a>`;
+    const out = [], ping = !old(st?.ccr_last_ping);
+    if (st) out.push(ping ? tile('routers.html', 'الـ CCR', 'متصل', 'المراقبة تعمل', 'ok') : tile('routers.html', 'الـ CCR', 'لا نبضات', 'البيانات قديمة، تأكد من برنامج المراقبة', 'bad'));
+    if (rt) {
+      const fresh = ping && !old(st?.last_scan_at);
+      const on = rt.filter((r) => r.online && !old(r.last_seen)).length;
+      const down = rt.filter((r) => r.online === false && (r.down_alerted || old(r.last_seen))).length;
+      out.push(fresh ? tile('routers.html', 'الراوترات المتصلة', `${on} <i>من ${rt.length}</i>`, down ? `${down} منقطعة` : 'لا انقطاعات', down ? 'bad' : 'ok') : tile('routers.html', 'الراوترات المتصلة', '—', 'لا فحص حديث', 'warn'));
+    }
+    if (hs) out.push(hs[0] && !old(hs[0].taken_at) ? tile('hotspot.html', 'على الهوتسبوت الآن', hs[0].total, 'مستخدم متصل') : tile('hotspot.html', 'على الهوتسبوت الآن', '—', 'لا فحص حديث', 'warn'));
+    if (pp) out.push(ping ? tile('pppoe.html', 'مشتركو PPPoE المتصلون', `${pp.filter((r) => r.online).length} <i>من ${pp.length}</i>`, `${pp.filter((r) => !r.online).length} غير متصل`) : tile('pppoe.html', 'مشتركو PPPoE المتصلون', '—', 'لا فحص حديث', 'warn'));
+    if (out.length) $('netStrip').innerHTML = out.join('');
+    $('netStrip').classList.toggle('hidden', !$('netStrip').innerHTML);
+  } finally { netBusy = false; }
 }
-setInterval(() => { if (!document.hidden) refreshAlertBadge(); }, 60000);
+setInterval(() => { if (!document.hidden) { refreshAlertBadge(); refreshNet(); } }, 60000);
 
 async function onSignedIn(session) {
   if (isAuthed || signingIn) return;
@@ -1641,6 +1626,7 @@ $('loginForm').addEventListener('submit', async (e) => {
     });
     if (error) throw error;
     $('loginPassword').value = '';
+    toast(`${SideNav.greeting()}، أهلاً بك`);
   } catch (err) {
     const raw = errText(err);
     errBox.textContent = /invalid login credentials/i.test(raw)
@@ -1669,6 +1655,7 @@ window.addEventListener('online', () => syncFromSupabase(false));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !isAuthed) return;
   refreshAlertBadge();
+  refreshNet();
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '') || document.querySelector('dialog[open]');
   const dirty = num($('settingsCompanyRate').value, 0) !== state.settings.companyRate || num($('settingsWalletFee').value, 0) !== state.settings.walletFeePct;
   if (!typing && !dirty && Date.now() - lastPullAt > 60000) syncFromSupabase(false);

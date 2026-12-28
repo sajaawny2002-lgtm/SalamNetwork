@@ -79,10 +79,13 @@ function render() {
   const st = $('fStatus').value;
   const fi = $('fIface').value;
   let list = rows.filter((r) => (!fi || r.iface === fi) &&
-    (!st || (st === 'on' ? effOnline(r) === true : st === 'off' ? effOnline(r) === false : st === 'wait' ? effOnline(r) === 'wait' : st === 'off1d' ? effOnline(r) === false && r.last_seen && Date.now() - new Date(r.last_seen) > 864e5 : st === 'new' ? r.auto_added : r.status === st)) &&
+    (!st || (st === 'on' ? effOnline(r) === true : st === 'off' ? effOnline(r) === false : st === 'wait' ? effOnline(r) === 'wait' : st === 'old' ? isOld(r) : st === 'off1d' ? effOnline(r) === false && r.last_seen && Date.now() - new Date(r.last_seen) > 864e5 : st === 'new' ? r.auto_added : r.status === st)) &&
     (!q || [r.model, r.location, r.ip, r.fault_type, r.notes].some((v) => String(v || '').toLowerCase().includes(q))));
   const sort = $('fSort').value;
+  const rank = (r) => { const o = effOnline(r); return o === false ? 0 : o === 'wait' ? 1 : o === null ? 2 : 3; };
+  const byIp = (a, b) => String(a.ip || '').localeCompare(String(b.ip || ''), 'en', { numeric: true });
   list = [...list].sort((a, b) =>
+    sort === 'state' ? rank(a) - rank(b) || byIp(a, b) :
     sort === 'loc' ? a.location.localeCompare(b.location, 'ar')
     : sort === 'new' ? b.created_at.localeCompare(a.created_at)
     : (a.last_maintenance || '').localeCompare(b.last_maintenance || ''));
@@ -95,36 +98,37 @@ function render() {
   }
   renderCcr();
   $('sTotal').textContent = rows.length;
-  $('sOk').textContent = rows.filter((r) => r.status === 'ok').length;
   $('sBad').textContent = rows.filter((r) => r.status === 'fault').length;
   $('sOn').textContent = rows.filter((r) => effOnline(r) === true).length;
   $('sOff').textContent = rows.filter((r) => effOnline(r) === false).length;
   const waiting = rows.filter((r) => effOnline(r) === 'wait').length;
   $('scanInfo').textContent = !scanState?.last_scan_at ? 'لم يتم أي فحص من المايكروتك بعد.'
-    : monitorStale() ? (pingStale() ? '' : `⏸ فحص الراوترات متأخر رغم أن الـ CCR متصل، آخر فحص ${ago(scanState.last_scan_at)}. الحالات أدناه غير محدّثة.`)
+    : monitorStale() ? (pingStale() ? '' : `فحص الراوترات متأخر رغم أن الـ CCR متصل، آخر فحص ${ago(scanState.last_scan_at)}. الحالات أدناه غير محدّثة.`)
     : [waiting ? `${waiting} لم ترد في آخر فحص وجارٍ التأكد منها` : '', scanState.added ? `أُضيف ${scanState.added} جديد في آخر فحص` : ''].filter(Boolean).join(' · ');
   $('sOld').textContent = rows.filter(isOld).length;
 
-  $('list').innerHTML = list.length ? list.map((r) => {
+  const HEAD = `<div class="item head"><div class="c">الجهاز</div><div class="c">الإنترفيس</div><div class="c">آخر ظهور</div><div class="c">آخر صيانة</div><div class="c">العطل</div><div class="c"></div></div>`;
+  $('list').innerHTML = list.length ? HEAD + list.map((r) => {
     const href = r.ip && ipHref(r.ip);
     const on = effOnline(r);
-    return `<article class="card ${r.status === 'fault' ? 'fault' : ''}">
-      <div class="row"><h3><span class="dot ${on === true ? 'on' : on === false ? 'off' : ''}"${on === 'wait' ? ' style="background:var(--warn)"' : ''} title="${on === true ? 'متصل' : on === false ? 'منقطع' : on === 'wait' ? 'لم يرد في آخر فحص' : monitorStale() ? 'المراقبة متوقفة — الحالة غير محدّثة' : 'لا حالة حديثة'}"></span>${esc(r.model)}</h3><span class="badge ${r.status}">${r.status === 'fault' ? 'فيه عطل' : 'بدون عطل'}</span></div>
-      <div class="row"><span>📍 المكان</span><span>${esc(r.location)}</span></div>
-      <div class="row"><span>🌐 IP</span>${r.ip ? (href ? `<a class="ip" href="${esc(href)}" target="_blank" rel="noopener">${esc(r.ip)}</a>` : `<span class="ip">${esc(r.ip)}</span>`) : '<span>—</span>'}</div>
-      ${r.auto_added ? '<div><span class="badge new">جديد — عدّل الاسم والمكان</span></div>' : ''}
-      ${r.iface ? `<div class="row"><span>🔌 الإنترفيس</span><span class="ip">${r.iface === '-' ? 'ping عادي' : esc(r.iface)}</span></div>` : ''}
-      ${on === false ? `<div class="row off-txt"><span>⛔ منقطع — آخر اتصال</span><span>${r.last_seen ? esc(ago(r.last_seen)) + ' (' + esc(fmtTs(r.last_seen)) + ')' : 'غير معروف'}</span></div>`
-        : r.last_seen ? `<div class="row"><span>${monitorStale() ? '⏸ آخر ظهور (قبل توقف الفحص)' : on === 'wait' ? '🟡 لم يرد في آخر فحص، آخر ظهور' : '📶 آخر ظهور'}</span><span>${esc(ago(r.last_seen))} (${esc(fmtTs(r.last_seen))})</span></div>` : ''}
-      <div class="row"><span>🛠 آخر صيانة</span><span style="${isOld(r) ? 'color:var(--warn)' : ''}">${fmtDate(r.last_maintenance)}</span></div>
-      <div class="row"><span>⚠️ العطل</span><span>${esc(r.fault_type) || '—'}</span></div>
-      ${r.notes ? `<div class="note">${esc(r.notes)}</div>` : ''}
-      ${canEdit ? `<div class="acts">
-        <button class="btn sm sec" data-act="edit" data-id="${esc(r.id)}">تعديل</button>
-        <button class="btn sm sec" data-act="done" data-id="${esc(r.id)}" title="تسجيل صيانة اليوم وإغلاق العطل">✔ تمت صيانة اليوم</button>
+    const [cls, word] = on === true ? ['on', 'متصل'] : on === false ? ['off', 'منقطع'] : on === 'wait' ? ['wait', 'لم يرد'] : ['', 'غير مؤكد'];
+    const ip = r.ip ? (href ? `<a class="ip" href="${esc(href)}" target="_blank" rel="noopener" title="فتح صفحة الجهاز">${esc(r.ip)}</a>` : `<span class="ip">${esc(r.ip)}</span>`) : '';
+    const unnamed = r.auto_added; // لم يُسمَّ بعد: العنوان هو ما يميّزه
+    return `<article class="item">
+      <div class="c main"><span class="st ${cls}">${word}</span><div>
+        <h3>${unnamed && ip ? ip : esc(r.model)}</h3>
+        <div class="sub">${unnamed ? 'جهاز جديد بحاجة لتسمية' : [esc(r.location), ip].filter(Boolean).join(' · ')}</div></div></div>
+      <div class="c" data-l="الإنترفيس">${r.iface ? (r.iface === '-' ? 'ping عادي' : `<span class="ip">${esc(r.iface)}</span>`) : '<span class="nil">—</span>'}</div>
+      <div class="c num ${on === false ? 'off-txt' : ''}" data-l="آخر ظهور"${r.last_seen ? ` title="${esc(fmtTs(r.last_seen))}"` : ''}>${r.last_seen ? esc(ago(r.last_seen)) : '<span class="nil">غير معروف</span>'}</div>
+      <div class="c num" data-l="آخر صيانة"${isOld(r) && r.last_maintenance ? ' style="color:var(--warn)"' : ''}>${r.last_maintenance ? fmtDate(r.last_maintenance) : '<span class="nil">لم تُسجّل</span>'}</div>
+      <div class="c" data-l="العطل">${r.status === 'fault' ? `<span class="badge fault">${esc(r.fault_type && r.fault_type !== 'لا يوجد' ? r.fault_type : 'فيه عطل')}</span>` : '<span class="nil">لا يوجد</span>'}</div>
+      ${canEdit ? `<div class="c acts">
+        <button class="btn sm sec" data-act="edit" data-id="${esc(r.id)}">${unnamed ? 'تسمية' : 'تعديل'}</button>
+        <button class="btn sm sec" data-act="done" data-id="${esc(r.id)}" title="تسجيل صيانة اليوم وإغلاق العطل">تمت الصيانة</button>
         <button class="btn sm danger" data-act="del" data-id="${esc(r.id)}">حذف</button>
-      </div>` : ''}</article>`;
-  }).join('') : '<div class="empty" style="grid-column:1/-1">لا توجد راوترات مطابقة. اضغط «إضافة راوتر» للبدء.</div>';
+      </div>` : '<div class="c"></div>'}
+      ${r.notes ? `<div class="full note">${esc(r.notes)}</div>` : ''}</article>`;
+  }).join('') : `<div class="empty" style="grid-column:1/-1">${rows.length ? 'لا توجد أجهزة مطابقة للبحث أو الفلتر.' : 'لا توجد أجهزة بعد. اضغط «إضافة راوتر» للبدء.'}</div>`;
 }
 
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -196,16 +200,16 @@ $('list').addEventListener('click', async (e) => {
 function renderCcr() {
   const last = scanState?.ccr_last_ping;
   const st = $('ccrState'), sub = $('ccrSub');
-  if (!last) { st.textContent = '📡 الـ CCR: لا توجد نبضات بعد'; st.style.color = 'var(--mut)'; sub.textContent = 'شغّل برنامج المراقبة (monitor.py) على جهازك.'; }
+  if (!last) { st.textContent = 'الـ CCR: لا نبضات بعد'; st.className = 'st'; sub.textContent = 'شغّل برنامج المراقبة (monitor.py) على جهازك.'; }
   else if ((Date.now() - new Date(last).getTime()) / 60000 > CCR_DOWN_MIN) {
-    st.textContent = '🔴 الـ CCR: لا نبضات حديثة'; st.style.color = 'var(--bad)';
+    st.textContent = 'الـ CCR: لا نبضات حديثة'; st.className = 'st off';
     sub.textContent = `آخر نبضة ${ago(last)} (${fmtTs(last)}) — إما أن برنامج المراقبة متوقف على جهازك، أو انقطعت الكهرباء/الإنترنت عن الـ CCR. حالات الراوترات أدناه غير محدّثة.`;
   } else {
-    st.textContent = '🟢 الـ CCR: متصل'; st.style.color = 'var(--ok)';
+    st.textContent = 'الـ CCR متصل'; st.className = 'st on';
     sub.textContent = `آخر نبضة ${ago(last)}` + (scanState.ccr_uptime ? ` — مدة التشغيل: ${scanState.ccr_uptime}` : '');
   }
   $('ccrOut').classList.toggle('hidden', !outages.length);
-  $('ccrOutList').innerHTML = outages.map((o) => `<div>⛔ ${esc(fmtTs(o.down_from))} ← ${esc(fmtTs(o.down_to))} (${esc(o.minutes)} دقيقة)</div>`).join('');
+  $('ccrOutList').innerHTML = outages.map((o) => `<div class="num">${esc(fmtTs(o.down_from))} ← ${esc(fmtTs(o.down_to))} (${esc(o.minutes)} دقيقة)</div>`).join('');
 }
 
 $('login').addEventListener('submit', async (e) => {

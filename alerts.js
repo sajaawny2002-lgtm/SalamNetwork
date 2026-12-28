@@ -58,7 +58,7 @@ async function tryQ(q) {
 const list = (arr, fmt, page, n = 8) => `<ul>${arr.slice(0, n).map((x) => `<li>${fmt(x)}</li>`).join('')}</ul>${arr.length > n ? `<a href="${page}">عرض الكل (${arr.length}) ←</a>` : ''}`;
 const rHref = (ip) => 'routers.html?ip=' + encodeURIComponent(ip);
 const pHref = (u) => 'pppoe.html?user=' + encodeURIComponent(u);
-const rLabel = (r) => `<a href="${rHref(r.ip)}">${esc(r.location && !r.location.startsWith('جهاز جديد') ? r.location : r.model || 'راوتر')} <span class="ip">${esc(r.ip)}</span></a>`;
+const rLabel = (r) => `<a href="${rHref(r.ip)}">${esc(r.location && !r.location.startsWith('جهاز جديد') ? r.location : r.model && r.model !== 'غير محدد' ? r.model : 'جهاز بلا اسم')} <span class="ip">${esc(r.ip)}</span></a>`;
 
 async function computeNow() {
   const groups = [];
@@ -66,19 +66,19 @@ async function computeNow() {
   scanAt = st?.last_scan_at || null;
   const stalePing = st ? stale(st.ccr_last_ping) : false;
   const staleScan = !!st && !stalePing && stale(st.last_scan_at);
-  if (staleScan) groups.push({ sev: 'crit', t: '⏸ فحص الراوترات متأخر', body: `<div class="note">الـ CCR متصل لكن آخر فحص للراوترات ${st.last_scan_at ? esc(ago(st.last_scan_at)) : 'لم يصل بعد'}. راجع نافذة برنامج المراقبة على جهازك.</div>` });
-  if (st && stalePing) groups.push({ sev: 'crit', t: '⏸ المراقبة متوقفة', body: `<div class="note">${st.ccr_last_ping ? 'آخر نبضة ' + esc(ago(st.ccr_last_ping)) : 'لم تصل أي نبضة بعد'}. إما أن برنامج المراقبة متوقف على جهازك، أو انقطع الاتصال بالـ CCR. حالات الراوترات أدناه قد لا تكون حديثة.</div>` });
+  if (staleScan) groups.push({ sev: 'crit', t: 'فحص الراوترات متأخر', body: `<div class="note">الـ CCR متصل لكن آخر فحص للراوترات ${st.last_scan_at ? esc(ago(st.last_scan_at)) : 'لم يصل بعد'}. راجع نافذة برنامج المراقبة على جهازك.</div>` });
+  if (st && stalePing) groups.push({ sev: 'crit', t: 'المراقبة متوقفة', body: `<div class="note">${st.ccr_last_ping ? 'آخر نبضة ' + esc(ago(st.ccr_last_ping)) : 'لم تصل أي نبضة بعد'}. إما أن برنامج المراقبة متوقف على جهازك، أو انقطع الاتصال بالـ CCR. حالات الراوترات أدناه قد لا تكون حديثة.</div>` });
 
   const routers = await tryQ(db.from('routers').select('*').limit(2000));
   if (routers) {
     const down = routers.filter((r) => r.online === false && r.ip && (r.down_alerted || !r.last_seen || stale(r.last_seen))); // المؤكد انقطاعها فقط، كصفحة الراوترات
-    if (down.length && !stalePing && !staleScan) groups.push({ sev: 'crit', t: `🔴 راوترات منقطعة (${down.length})`, body: list(down.sort((a, b) => String(a.last_seen || '').localeCompare(String(b.last_seen || ''))), (r) => `${rLabel(r)} — آخر ظهور ${r.last_seen ? esc(ago(r.last_seen)) : 'غير معروف'}`, 'routers.html') });
+    if (down.length && !stalePing && !staleScan) groups.push({ sev: 'crit', t: `راوترات منقطعة (${down.length})`, body: list(down.sort((a, b) => String(a.last_seen || '').localeCompare(String(b.last_seen || ''))), (r) => `${rLabel(r)} — آخر ظهور ${r.last_seen ? esc(ago(r.last_seen)) : 'غير معروف'}`, 'routers.html') });
     const fault = routers.filter((r) => r.status === 'fault'); // حالة العطل المسجّلة (وليس نص نوع العطل: «لا يوجد» قيمة سليمة)
-    if (fault.length) groups.push({ sev: 'warn', t: `⚠️ راوترات فيها عطل مسجّل (${fault.length})`, body: list(fault, (r) => `${rLabel(r)} — ${esc(r.fault_type && r.fault_type !== 'لا يوجد' ? r.fault_type : 'نوع العطل غير محدد')}`, 'routers.html') });
+    if (fault.length) groups.push({ sev: 'warn', t: `راوترات فيها عطل مسجّل (${fault.length})`, body: list(fault, (r) => `${rLabel(r)} — ${esc(r.fault_type && r.fault_type !== 'لا يوجد' ? r.fault_type : 'نوع العطل غير محدد')}`, 'routers.html') });
     const unnamed = routers.filter((r) => r.auto_added && String(r.location || '').startsWith('جهاز جديد'));
-    if (unnamed.length) groups.push({ sev: 'info', t: `🆕 أجهزة جديدة تحتاج تسمية (${unnamed.length})`, body: list(unnamed, (r) => `<a href="${rHref(r.ip)}"><span class="ip">${esc(r.ip)}</span></a>${r.iface && r.iface !== '-' ? ' على ' + esc(r.iface) : ''}`, 'routers.html') });
+    if (unnamed.length) groups.push({ sev: 'info', t: `أجهزة جديدة تحتاج تسمية (${unnamed.length})`, body: list(unnamed, (r) => `<a href="${rHref(r.ip)}"><span class="ip">${esc(r.ip)}</span></a>${r.iface && r.iface !== '-' ? ' على ' + esc(r.iface) : ''}`, 'routers.html') });
     const old = routers.filter((r) => r.last_maintenance && (Date.now() - new Date(r.last_maintenance + 'T00:00:00').getTime()) / DAY > 180);
-    if (old.length) groups.push({ sev: 'warn', t: `🛠 صيانتها أقدم من 6 أشهر (${old.length})`, body: list(old.sort((a, b) => a.last_maintenance.localeCompare(b.last_maintenance)), (r) => `${rLabel(r)} — ${esc(r.last_maintenance)}`, 'routers.html') });
+    if (old.length) groups.push({ sev: 'warn', t: `صيانتها أقدم من 6 أشهر (${old.length})`, body: list(old.sort((a, b) => a.last_maintenance.localeCompare(b.last_maintenance)), (r) => `${rLabel(r)} — ${esc(r.last_maintenance)}`, 'routers.html') });
   }
 
   const subs = await tryQ(db.from('pppoe_subs').select('username,owner_name,expires_on,disabled').not('expires_on', 'is', null).limit(5000));
@@ -89,8 +89,8 @@ async function computeNow() {
     const act = subs.filter((s) => !s.disabled);
     const exp = act.filter((s) => left(s) < 0 && left(s) >= -30).sort((a, b) => b.expires_on.localeCompare(a.expires_on));
     const soon = act.filter((s) => left(s) >= 0 && left(s) <= 3).sort((a, b) => a.expires_on.localeCompare(b.expires_on));
-    if (exp.length) groups.push({ sev: 'warn', t: `⏰ اشتراكات PPPoE منتهية خلال آخر 30 يوماً (${exp.length})`, body: list(exp, (s) => `${nm(s)} — منذ ${-left(s)} يوم`, 'pppoe.html') });
-    if (soon.length) groups.push({ sev: 'warn', t: `📅 اشتراكات PPPoE تنتهي خلال 3 أيام (${soon.length})`, body: list(soon, (s) => `${nm(s)} — ${left(s) === 0 ? 'اليوم' : 'بعد ' + left(s) + ' يوم'}`, 'pppoe.html') });
+    if (exp.length) groups.push({ sev: 'warn', t: `اشتراكات PPPoE منتهية خلال آخر 30 يوماً (${exp.length})`, body: list(exp, (s) => `${nm(s)} — منذ ${-left(s)} يوم`, 'pppoe.html') });
+    if (soon.length) groups.push({ sev: 'warn', t: `اشتراكات PPPoE تنتهي خلال 3 أيام (${soon.length})`, body: list(soon, (s) => `${nm(s)} — ${left(s) === 0 ? 'اليوم' : 'بعد ' + left(s) + ' يوم'}`, 'pppoe.html') });
   }
   return groups;
 }
@@ -99,8 +99,8 @@ function renderNow(groups) {
   const crit = groups.filter((g) => g.sev === 'crit').length;
   $('cNow').textContent = groups.length ? `(${groups.length})` : '';
   $('nowList').innerHTML = groups.length ? groups.map((g) => `<div class="grp ${g.sev}"><h3>${g.t}</h3>${g.body}</div>`).join('')
-    : missed ? '' : '<div class="empty">✅ لا توجد مشاكل تحتاج انتباهك الآن.</div>';
-  $('stale').textContent = '⚠ تعذّر تحميل جزء من البيانات، فقد لا تكون القائمة أدناه كاملة.';
+    : missed ? '' : '<div class="empty">لا توجد مشاكل تحتاج انتباهك الآن.</div>';
+  $('stale').textContent = 'تعذّر تحميل جزء من البيانات، فقد لا تكون القائمة أدناه كاملة.';
   $('stale').classList.toggle('hidden', !missed);
   return crit;
 }
@@ -128,7 +128,7 @@ function renderLog() {
   $('cLog').textContent = n ? `(${n} جديد)` : '';
   $('logList').innerHTML = shown.length ? shown.map((e) => `<div class="ev ${esc(e.severity)} ${unread(e) ? 'unread' : ''}">
       <b>${linkify(e.title, e.kind)}</b>${e.body ? `<pre>${linkify(e.body, e.kind)}</pre>` : ''}
-      <small>${esc(SEV[e.severity] || '')} · ${esc(fmtTs(e.created_at))} (${esc(ago(e.created_at))})</small></div>`).join('')
+      <small><span class="sev">${esc(SEV[e.severity] || '')}</span> · ${esc(fmtTs(e.created_at))} (${esc(ago(e.created_at))})</small></div>`).join('')
     : '<div class="empty">لا توجد تنبيهات هنا.</div>';
 }
 
@@ -161,8 +161,8 @@ function setTab(t) {
   tab = t;
   $('paneNow').classList.toggle('hidden', t !== 'now');
   $('paneLog').classList.toggle('hidden', t !== 'log');
-  $('tabNow').classList.toggle('sec', t !== 'now'); $('tabNow').classList.toggle('on', t === 'now');
-  $('tabLog').classList.toggle('sec', t !== 'log'); $('tabLog').classList.toggle('on', t === 'log');
+  $('tabNow').classList.toggle('on', t === 'now');
+  $('tabLog').classList.toggle('on', t === 'log');
 }
 $('tabNow').onclick = () => setTab('now');
 $('tabLog').onclick = () => setTab('log');
@@ -171,7 +171,7 @@ $('readBtn').onclick = async () => {
   const { data } = await db.auth.getSession();
   const { error } = await db.from('user_alert_state').upsert({ user_id: data.session.user.id, seen_at: new Date().toISOString() });
   if (error) return toast('تعذر الحفظ: ' + error.message);
-  seenAt = new Date().toISOString(); renderLog(); toast('تم');
+  seenAt = new Date().toISOString(); renderLog(); window.SideNav?.badge(0); toast('تم');
 };
 if ('Notification' in window && Notification.permission === 'default') {
   $('notifBtn').onclick = async () => { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'سيصلك إشعار من المتصفح أثناء فتح هذه الصفحة' : 'لم يُسمح بالإشعارات'); $('notifBtn').remove(); };

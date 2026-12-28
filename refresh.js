@@ -26,22 +26,20 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'fresh';
-      el.className = 'note';
-      el.style.cssText = 'display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px';
-      el.innerHTML = '<span></span><button type="button" class="btn sm sec">🔄 تحديث الآن</button>';
+      el.innerHTML = '<span></span><button type="button" class="btn sm sec">تحديث الآن</button>';
       el.lastChild.onclick = () => now();
       main.insertBefore(el, main.firstChild);
     }
     const t = el.firstChild;
     const src = o.source && o.source();
     if (err) {
-      t.textContent = `⚠ تعذّر التحديث، وآخر تحديث ناجح ${ago(okAt)}. ستُعاد المحاولة تلقائياً.`;
+      t.textContent = `تعذّر التحديث، وآخر تحديث ناجح ${ago(okAt)}. ستُعاد المحاولة تلقائياً.`;
       t.title = err;
     } else {
-      t.textContent = src && src.ts ? `${src.label}: ${ago(src.ts)} · تتحدّث الصفحة كل دقيقة` : 'تتحدّث الصفحة كل دقيقة';
+      t.textContent = src && src.ts ? `${src.label}: ${ago(src.ts)}` : 'تتحدّث الصفحة كل دقيقة';
       t.title = src && src.ts ? new Date(src.ts).toLocaleString('ar-EG-u-nu-latn') : '';
     }
-    t.style.color = err ? 'var(--warn)' : '';
+    el.classList.toggle('bad', !!err);
     el.lastChild.disabled = !!running;
   }
 
@@ -64,6 +62,7 @@
       if (ok) {
         const first = !okAt;
         okAt = Date.now(); err = '';
+        if (window.SideNav) window.SideNav.refreshBadge(o.db);
         if (first) { o.show('main'); bar(); if (o.onFirst) o.onFirst(); }
       } else if (!okAt) o.show('msg', err + ' (ستُعاد المحاولة تلقائياً)');
       if (okAt) bar();
@@ -110,11 +109,11 @@
     s.badge = () => {
       const f = s.fresh(), b = $('liveBadge');
       const old = ' (تُعرض السرعة من آخر فحص محفوظ)';
-      b.textContent = f ? `🟢 مباشر، آخر قراءة قبل ${Math.max(0, Math.round((Date.now() - s.seenAt) / 1000))} ث`
-        : s.err ? '⚠ تعذّرت القراءة المباشرة: ' + s.err + old
-        : Date.now() - s.since < 25000 ? '⏳ جارٍ الاتصال بالقراءة المباشرة…'
-        : '⚪ القراءة المباشرة متوقفة، تأكد أن برنامج المراقبة يعمل على جهازك' + old;
-      b.style.color = f ? 'var(--ok)' : 'var(--mut)';
+      b.textContent = f ? `● مباشر، آخر قراءة قبل ${Math.max(0, Math.round((Date.now() - s.seenAt) / 1000))} ث`
+        : s.err ? 'تعذّرت القراءة المباشرة: ' + s.err + old
+        : Date.now() - s.since < 25000 ? 'جارٍ الاتصال بالقراءة المباشرة…'
+        : 'القراءة المباشرة متوقفة، تأكد أن برنامج المراقبة يعمل على جهازك' + old;
+      b.classList.toggle('on', f);
     };
     s.poll = async () => {
       if (busy || blocked() || !okAt) return;

@@ -62,11 +62,11 @@ function updateLive() {
   const f = live.fresh();
   document.querySelectorAll('[data-spd]').forEach((el) => {
     const r = rows.find((x) => x.username === el.dataset.spd); const v = r && speedOf(r);
-    el.textContent = v ? `⬇ ${fmtRate(v.down) || '—'} · ⬆ ${fmtRate(v.up) || '—'}` : '—';
+    el.textContent = v ? `↓ ${fmtRate(v.down) || '—'}\n↑ ${fmtRate(v.up) || '—'}` : '—';
   });
   live.badge();
   const top = f ? Object.entries(live.data('pppoe')).map(([u, v]) => ({ u, d: v[1], up: v[0] })).filter((x) => x.d + x.up > 0).sort((a, b2) => (b2.d + b2.up) - (a.d + a.up)).slice(0, 5) : [];
-  $('topNow').innerHTML = top.length ? '🔥 الأعلى استخداماً الآن: ' + top.map((x) => { const r = rows.find((y) => y.username === x.u); return `<a href="#" data-q="${esc(x.u)}">${esc(r?.owner_name || x.u)}</a> <span dir="ltr">⬇${esc(fmtRate(x.d) || '—')}</span>`; }).join(' · ') : '';
+  $('topNow').innerHTML = top.length ? 'الأعلى استخداماً الآن: ' + top.map((x) => { const r = rows.find((y) => y.username === x.u); return `<a href="#" data-q="${esc(x.u)}">${esc(r?.owner_name || x.u)}</a>  <span dir="ltr">↓${esc(fmtRate(x.d) || '—')}</span>`; }).join(' · ') : '';
 }
 // الترتيب حسب السرعة: نعيد بناء القائمة كل 15 ثانية فقط حتى لا تتحرك البطاقات تحت الإصبع، والأرقام نفسها تتحدّث كل قراءة
 let sortedAt = 0;
@@ -129,8 +129,8 @@ function render() {
     : (dl(a) ?? 1e9) - (dl(b) ?? 1e9));
 
   $('stale').classList.toggle('hidden', !isStale());
-  $('stale').textContent = stale(state?.ccr_last_ping) ? `⏸ المراقبة متوقفة${state?.ccr_last_ping ? '، آخر نبضة ' + ago(state.ccr_last_ping) : ''}. حالة الاتصال والـ IP غير محدّثة.`
-    : `⏸ فحص المشتركين متأخر رغم أن الـ CCR متصل، آخر فحص ${ago(lastCheck())}. حالة الاتصال والـ IP غير محدّثة.`;
+  $('stale').textContent = stale(state?.ccr_last_ping) ? `المراقبة متوقفة${state?.ccr_last_ping ? '، آخر نبضة ' + ago(state.ccr_last_ping) : ''}. حالة الاتصال والـ IP غير محدّثة.`
+    : `فحص المشتركين متأخر رغم أن الـ CCR متصل، آخر فحص ${ago(lastCheck())}. حالة الاتصال والـ IP غير محدّثة.`;
   $('sTotal').textContent = rows.length;
   $('sOn').textContent = rows.filter((r) => eff(r) === true).length;
   $('sOff').textContent = rows.filter((r) => eff(r) === false).length;
@@ -138,29 +138,31 @@ function render() {
   $('sExp').textContent = rows.filter((r) => dl(r) !== null && dl(r) < 0).length;
   $('sNoName').textContent = rows.filter((r) => !r.owner_name).length;
   const mu = rows.reduce((a, r) => { const u = monthUse(r); return { d: a.d + u.down, u: a.u + u.up }; }, { d: 0, u: 0 });
-  $('sUse').textContent = mu.d + mu.u ? `⬇ ${fmtBytes(mu.d)}  ⬆ ${fmtBytes(mu.u)}` : '—';
+  $('sUse').textContent = mu.d + mu.u ? `↓ ${fmtBytes(mu.d)}` : '—';
 
-  $('list').innerHTML = list.length ? list.map((r) => {
-    const on = eff(r);
-    return `<article class="card ${dl(r) !== null && dl(r) < 0 ? 'fault' : ''}">
-      <div class="row"><h3><span class="dot ${on === true ? 'on' : on === false ? 'off' : ''}" title="${on === true ? 'متصل' : on === false ? 'غير متصل' : isStale() ? 'المراقبة متوقفة' : 'لم يُفحص'}"></span><span class="ip">${esc(r.username)}</span></h3>${expBadge(r)}</div>
-      <div class="row"><span>👤 صاحب الاشتراك</span><span style="${r.owner_name ? '' : 'color:var(--warn)'}">${esc(r.owner_name) || 'غير مسجّل — عدّل الاسم'}</span></div>
-      ${r.phone ? `<div class="row"><span>📞 الهاتف</span><span class="ip">${esc(r.phone)}</span></div>` : ''}
-      <div class="row"><span>🌐 IP</span><span class="ip">${esc(r.ip) || '—'}</span></div>
-      ${r.profile ? `<div class="row"><span>📦 الباقة</span><span class="ip">${esc(r.profile)}</span></div>` : ''}
-      ${on === true ? `<div class="row"><span>⚡ السحب الآن</span><span dir="ltr" data-spd="${esc(r.username)}">—</span></div>` : ''}
-      ${r.month_key ? `<div class="row"><span>📊 استهلاك هذا الشهر</span><span dir="ltr">⬇ ${esc(fmtBytes(monthUse(r).down))} · ⬆ ${esc(fmtBytes(monthUse(r).up))}</span></div>` : ''}
-      ${Number(r.tx_total || 0) + Number(r.rx_total || 0) > 0 ? `<div class="row"><span>Σ الإجمالي منذ بدء التتبع</span><span dir="ltr">⬇ ${esc(fmtBytes(r.tx_total))} · ⬆ ${esc(fmtBytes(r.rx_total))}</span></div>` : ''}
-      <div class="row"><span>📅 ينتهي في</span><span>${esc(fmtDate(r.expires_on))}</span></div>
-      <div class="row ${on === false ? 'off-txt' : ''}"><span>${on === true ? '🟢 متصل منذ' : on === false ? '⛔ آخر اتصال' : '📶 آخر ظهور'}</span><span>${on === true ? esc(r.uptime || 'الآن') : r.last_seen ? esc(ago(r.last_seen)) : 'غير معروف'}</span></div>
-      ${r.disabled ? '<div><span class="badge exp">معطّل في المايكروتك</span></div>' : ''}
-      ${r.notes ? `<div class="note">${esc(r.notes)}</div>` : ''}
-      ${canEdit ? `<div class="acts">
+  const HEAD = `<div class="item head"><div class="c">المشترك</div><div class="c">السرعة الآن</div><div class="c">IP</div><div class="c">الباقة</div><div class="c">استهلاك الشهر</div><div class="c">الاشتراك</div><div class="c"></div></div>`;
+  $('list').innerHTML = list.length ? HEAD + list.map((r) => {
+    const on = eff(r), nil = '<span class="nil">—</span>';
+    const [cls, word] = on === true ? ['on', 'متصل'] : on === false ? ['off', 'منقطع'] : ['', 'غير مؤكد'];
+    const seen = on === true ? (r.uptime ? 'متصل منذ ' + r.uptime : '') : r.last_seen ? 'آخر ظهور ' + ago(r.last_seen) : 'لم يظهر بعد';
+    const total = Number(r.tx_total || 0) + Number(r.rx_total || 0) > 0 ? `الإجمالي منذ بدء التتبع: تحميل ${fmtBytes(r.tx_total)}، رفع ${fmtBytes(r.rx_total)}` : '';
+    return `<article class="item">
+      <div class="c main"><span class="st ${cls}">${word}</span><div>
+        <h3>${r.owner_name ? esc(r.owner_name) : `<span class="ip">${esc(r.username)}</span>`}</h3>
+        <div class="sub">${[r.owner_name ? `<span class="ip">${esc(r.username)}</span>` : 'بدون اسم صاحب', r.phone ? `<span class="ip">${esc(r.phone)}</span>` : '', esc(seen)].filter(Boolean).join(' · ')}</div>
+        ${r.disabled ? '<span class="badge exp">معطّل في المايكروتك</span>' : ''}</div></div>
+      <div class="c num" data-l="السرعة الآن">${on === true ? `<span class="duo" data-spd="${esc(r.username)}">—</span>` : nil}</div>
+      <div class="c" data-l="IP">${r.ip ? `<span class="ip">${esc(r.ip)}</span>` : nil}</div>
+      <div class="c" data-l="الباقة">${r.profile ? `<bdi>${esc(r.profile)}</bdi>` : nil}</div>
+      <div class="c num" data-l="استهلاك الشهر" title="${esc(total)}">${r.month_key ? `<span class="duo">↓ ${esc(fmtBytes(monthUse(r).down))}\n↑ ${esc(fmtBytes(monthUse(r).up))}</span>` : nil}</div>
+      <div class="c num" data-l="الاشتراك">${expBadge(r)}${r.expires_on ? `<div class="sub">${esc(fmtDate(r.expires_on))}</div>` : ''}</div>
+      ${canEdit ? `<div class="c acts">
         <button class="btn sm sec" data-act="edit" data-id="${esc(r.id)}">تعديل</button>
-        <button class="btn sm sec" data-act="renew" data-id="${esc(r.id)}">＋ تجديد 30 يوم</button>
+        <button class="btn sm sec" data-act="renew" data-id="${esc(r.id)}" title="تجديد 30 يوماً">تجديد شهر</button>
         <button class="btn sm danger" data-act="del" data-id="${esc(r.id)}">حذف</button>
-      </div>` : ''}</article>`;
-  }).join('') : '<div class="empty" style="grid-column:1/-1">لا يوجد مشتركون مطابقون. تُضاف الحسابات تلقائياً عند تشغيل برنامج المراقبة، أو اضغط «إضافة مشترك».</div>';
+      </div>` : '<div class="c"></div>'}
+      ${r.notes ? `<div class="full note">${esc(r.notes)}</div>` : ''}</article>`;
+  }).join('') : `<div class="empty" style="grid-column:1/-1">${rows.length ? 'لا يوجد مشتركون مطابقون للبحث أو الفلتر.' : 'لا يوجد مشتركون بعد. تُضاف الحسابات تلقائياً عند تشغيل برنامج المراقبة، أو اضغط «إضافة مشترك».'}</div>`;
   updateLive();
 }
 
