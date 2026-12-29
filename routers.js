@@ -69,10 +69,8 @@ async function load() {
 // حالات الراوترات قديمة: لا نبضة حديثة من البرنامج، أو البرنامج يعمل لكن فحص الراوترات نفسه متأخر
 const tooOld = (t) => !t || (Date.now() - new Date(t).getTime()) / 60000 > CCR_DOWN_MIN;
 const pingStale = () => tooOld(scanState?.ccr_last_ping);
-const monitorStale = () => pingStale() || tooOld(scanState?.last_scan_at);
-// true متصل، false منقطع، 'wait' لم يرد في آخر فحص ولم يتأكد انقطاعه بعد (يصل التنبيه بعد 5 فحوص، نحو 10 دقائق)، null غير معروف
-const effOnline = (r) => (monitorStale() ? null : r.online === false && !r.down_alerted && r.last_seen && !tooOld(r.last_seen) ? 'wait'
-  : r.online && tooOld(r.last_seen) ? null : r.online); // لا أخضر إلا لمن رآه الفحص نفسه حديثاً
+const monitorStale = () => window.scanStale(scanState);
+const effOnline = (r) => window.routerState(r, scanState); // في refresh.js، مشتركة مع الخريطة
 
 function render() {
   const q = $('q').value.trim().toLowerCase();

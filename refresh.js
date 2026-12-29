@@ -18,6 +18,12 @@
     return 'قبل ' + unit(Math.floor(h / 24), 'يوم', 'يومين', 'أيام', 'يوماً');
   };
 
+  // حالة الراوتر الموحّدة (صفحة الراوترات والخريطة): true متصل، false منقطع، 'wait' لم يرد في آخر فحص ولم يتأكد انقطاعه بعد، null غير معروف
+  const tooOld = (t) => !t || (Date.now() - new Date(t).getTime()) / 60000 > 12;
+  window.scanStale = (st) => tooOld(st?.ccr_last_ping) || tooOld(st?.last_scan_at);
+  window.routerState = (r, st) => (window.scanStale(st) ? null : r.online === false && !r.down_alerted && r.last_seen && !tooOld(r.last_seen) ? 'wait'
+    : r.online && tooOld(r.last_seen) ? null : r.online);
+
   // المشاكل المؤكدة حالياً من آخر قراءة للـ CCR (net_state). المزوّد المعطل يظهر دائماً حتى لو لم يُرصد سليماً من قبل.
   window.netIssues = function (row) {
     const d = row?.data || {}, out = [];
