@@ -20,7 +20,7 @@
 </head>
 <body>
 <div class="wrap">
-  <header class="topbar"><div class="tt"><h1>مخطط الشبكة</h1><p>الأجهزة والأسلاك بينها، ومن يعمل الآن</p></div></header>
+  <header class="topbar"><div class="tt"><h1>مخطط الشبكة</h1><p>كل خط من بدايته عند الـ CCR حتى نهايته</p></div></header>
 
   <div id="msg" class="msg">جارٍ التحميل…</div>
 
@@ -42,12 +42,13 @@
     </div>
     <div class="tools net-tools">
       <input id="q" type="search" placeholder="ابحث عن جهاز: الاسم أو IP…" aria-label="بحث" />
+      <div id="modeBox" class="seg" role="group" aria-label="شكل المخطط"><button type="button" data-mode="line">خطي</button><button type="button" data-mode="ring">حلقي</button></div>
       <select id="fPart" aria-label="الجزء المعروض"><option value="">كل الشبكة</option></select>
       <label><input type="checkbox" id="named" /> المسمّاة فقط</label>
       <select id="fStatus" class="hidden" aria-label="الحالة"><option value=""></option><option value="on"></option><option value="off"></option><option value="wait"></option></select>
     </div>
     <section class="net" aria-label="مخطط الشبكة">
-      <div id="wireBar" class="hidden"><p id="wireText"></p><button type="button" class="btn sm" id="wireEnd">تم</button></div>
+      <div id="wireBar" class="hidden"><p id="wireText"></p><button type="button" class="btn sm sec hidden" id="wireUndo">تراجع</button><button type="button" class="btn sm" id="wireEnd">تم</button></div>
       <div id="view"><div id="stage"><svg id="wires" aria-hidden="true"></svg><div id="nodes"></div></div></div>
       <div id="card" class="hidden" role="region" aria-label="تفاصيل الجهاز"></div>
       <div class="zoom"><button type="button" id="zFull" aria-label="ملء الشاشة" title="ملء الشاشة">⛶</button><button type="button" id="zIn" aria-label="تكبير">+</button><button type="button" id="zOut" aria-label="تصغير">−</button><button type="button" id="zFit" class="fit" aria-label="إظهار الكل">الكل</button></div>
