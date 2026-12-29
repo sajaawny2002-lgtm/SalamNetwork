@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "نظام إدارة الشبكة والمبيعات",
-  "short_name": "إدارة الشبكة",
+  "name": "SalamNet - إدارة الشبكة والمبيعات",
+  "short_name": "SalamNet",
   "description": "لوحة تحكم لإدارة مبيعات الشبكة والمخزون والذمم",
   "lang": "ar",
   "dir": "rtl",
@@ -11,8 +11,8 @@
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icons/sn-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/sn-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/sn-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

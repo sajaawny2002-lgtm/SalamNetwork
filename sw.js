@@ -4,7 +4,7 @@
 // طلبات Supabase (البيانات وتسجيل الدخول) لا تُخزَّن أبداً وتمر دائماً عبر الشبكة.
 // عند تعديل ملفات التطبيق: غيّر VERSION هنا، وغيّر ?v= بنفس الرقم في كل صفحات HTML.
 // الرقم في الرابط يمنع خلط صفحة جديدة مع ملفات قديمة محفوظة في المتصفح.
-const VERSION = 'v19';
+const VERSION = 'v20';
 const CACHE = `network-dashboard-${VERSION}`;
 const Q = '?v=' + VERSION.slice(1);
 const CORE = [
@@ -30,8 +30,7 @@ const CORE = [
   'pppoe.html',
   'pppoe.js' + Q,
   'manifest.webmanifest',
-  'icons/icon-192.png',
-  'icons/icon-512.png'
+  'icons/sn-192.png'
 ];
 const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4';
 
