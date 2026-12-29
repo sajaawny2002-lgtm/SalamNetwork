@@ -27,8 +27,6 @@ const CORE = [
   'health.js' + Q,
   'map.html',
   'map.js' + Q,
-  'vendor/leaflet-1.9.4.js',
-  'vendor/leaflet-1.9.4.css',
   'hotspot.html',
   'hotspot.js' + Q,
   'pppoe.html',

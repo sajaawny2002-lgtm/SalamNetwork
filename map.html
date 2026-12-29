@@ -11,17 +11,16 @@
 <link rel="apple-touch-icon" href="icons/sn-apple-180.png" />
 
 <link rel="icon" type="image/png" href="icons/sn-192.png" />
-<title>خريطة الأكسسات | SalamNet</title>
+<title>مخطط الشبكة | SalamNet</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
-<link rel="stylesheet" href="vendor/leaflet-1.9.4.css" />
 <link rel="stylesheet" href="ui.css?v=21" />
 <link rel="stylesheet" href="pages.css?v=21" />
 <script>document.documentElement.dataset.theme=(()=>{try{return localStorage.getItem('uiTheme')}catch(_){}})()||'light'</script>
 </head>
 <body>
 <div class="wrap">
-  <header class="topbar"><div class="tt"><h1>الخريطة</h1><p>أماكن الأكسسات وحالتها الآن</p></div></header>
+  <header class="topbar"><div class="tt"><h1>مخطط الشبكة</h1><p>الأجهزة والأسلاك بينها، ومن يعمل الآن</p></div></header>
 
   <div id="msg" class="msg">جارٍ التحميل…</div>
 
@@ -35,33 +34,28 @@
 
   <main id="main" class="hidden">
     <div id="stale" class="warnbox hidden"></div>
-    <div class="stats map-stats">
+    <div class="stats net-stats">
       <button type="button" class="stat" data-f=""><b id="nAll">0</b><span>كل الأجهزة</span></button>
       <button type="button" class="stat" data-f="on"><b id="nOn" class="ok">0</b><span>متصلة</span></button>
       <button type="button" class="stat" data-f="off"><b id="nOff" class="bad">0</b><span>منقطعة</span></button>
       <button type="button" class="stat" data-f="wait"><b id="nWait" class="warn">0</b><span>لم ترد في آخر فحص</span></button>
     </div>
-    <div class="map-grid">
-      <section class="map-box" aria-label="الخريطة">
-        <div id="place" class="hidden">
-          <p id="placeText"></p>
-          <div class="acts"><button type="button" class="btn sm" id="placeSave" disabled>حفظ المكان</button><button type="button" class="btn sm sec" id="placeGps">موقعي الآن</button><button type="button" class="btn sm sec" id="placeX">إلغاء</button></div>
-        </div>
-        <p id="hint" class="hidden">قرّب الخريطة إلى منطقتك، ثم اختر جهازاً من القائمة واضغط «حدّد مكانه».</p>
-        <div id="map"></div>
-        <div class="legend"><span><i class="ap on"></i>متصل</span><span><i class="ap off"></i>منقطع</span><span><i class="ap wait"></i>لم يرد</span><span><i class="ap unk"></i>غير مؤكد</span></div>
-      </section>
-      <section class="map-list" aria-label="الأجهزة">
-        <input id="q" type="search" placeholder="بحث: المكان، النوع، IP…" aria-label="بحث" />
-        <select id="fStatus" class="hidden" aria-label="الحالة"><option value=""></option><option value="on"></option><option value="off"></option><option value="wait"></option></select>
-        <div class="tabs"><button type="button" data-tab="no" class="on">بلا مكان <span id="cNo"></span></button><button type="button" data-tab="yes">على الخريطة <span id="cYes"></span></button></div>
-        <ul id="devs"></ul>
-      </section>
+    <div class="tools net-tools">
+      <input id="q" type="search" placeholder="ابحث عن جهاز: الاسم أو IP…" aria-label="بحث" />
+      <select id="fPart" aria-label="الجزء المعروض"><option value="">كل الشبكة</option></select>
+      <label><input type="checkbox" id="named" /> المسمّاة فقط</label>
+      <select id="fStatus" class="hidden" aria-label="الحالة"><option value=""></option><option value="on"></option><option value="off"></option><option value="wait"></option></select>
     </div>
+    <section class="net" aria-label="مخطط الشبكة">
+      <div id="wireBar" class="hidden"><p id="wireText"></p><button type="button" class="btn sm" id="wireEnd">تم</button></div>
+      <div id="view"><div id="stage"><svg id="wires" aria-hidden="true"></svg><div id="nodes"></div></div></div>
+      <div id="card" class="hidden" role="region" aria-label="تفاصيل الجهاز"></div>
+      <div class="zoom"><button type="button" id="zFull" aria-label="ملء الشاشة" title="ملء الشاشة">⛶</button><button type="button" id="zIn" aria-label="تكبير">+</button><button type="button" id="zOut" aria-label="تصغير">−</button><button type="button" id="zFit" class="fit" aria-label="إظهار الكل">الكل</button></div>
+    </section>
+    <div class="legend"><span><i></i>يعمل</span><span><i class="off"></i>منقطع</span><span><i class="wait"></i>لم يرد في آخر فحص</span><span><i class="unk"></i>غير مؤكد</span></div>
   </main>
 </div>
 <div id="toast" class="toast" role="status"></div>
-<script src="vendor/leaflet-1.9.4.js"></script>
 <script src="auth-guard.js?v=21"></script>
 <script src="nav.js?v=21"></script>
 <script src="refresh.js?v=21"></script>
